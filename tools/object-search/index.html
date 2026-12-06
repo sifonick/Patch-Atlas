@@ -689,7 +689,7 @@ function more(){
 // ---------- studio photos: badge, and admins can hide one (Patch Atlas page only) ----------
 // On Patch Atlas the page around us sets window.PA_OF = {admin, hidden: [picture paths]}.
 const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-let HIDDEN = new Set(), ADMIN = false, OWNER = false, RULES = new Set(), ofSig = '';
+let HIDDEN = new Set(), ADMIN = false, OWNER = false, RULES = new Set(), ofSig = '', pendingPrimary = null;
 function readHost(){
   let o = null;
   try { o = window.parent !== window ? window.parent.PA_OF : null; } catch (e) {}
@@ -717,14 +717,25 @@ function oldPath(path){
 }
 const oldMarkup = it => oldPath(it.img)
   ? `<img data-old loading="lazy" class="oldpic" src="${esc(imgUrl(it.img))}" alt="${esc(it.description || it.name)}">` : missingPhoto;
-const shownPic = it => studioOn(it) ? it.studioImg : (oldPath(it.img) ? it.img : '');
-function photoMarkup(it, path = it.studioImg){
+// Use a stable catalogue path, not a numeric row ID. Encode it for the host's rule list.
+const side2Key = it => 'photo:side2:' + encodeURIComponent(it.img).replace(/'/g, '%27');
+const isSide2 = path => /_2\.(webp|jpg)$/i.test(path);
+function alternateSide2(it){
+  if (!studioOn(it) || !oldPath(it.img) || it.pair !== undefined || it.pairOf !== undefined || isSide2(it.studioImg)) return '';
+  return (it.studioImgs || []).find(path => studioPath(path) && isSide2(path)) || '';
+}
+const primaryStudio = it => (RULES.has(side2Key(it)) && alternateSide2(it)) || it.studioImg;
+const shownPic = it => studioOn(it) ? primaryStudio(it) : (oldPath(it.img) ? it.img : '');
+function photoMarkup(it, path = primaryStudio(it)){
   if (!studioOn(it) || !studioPath(path)) return oldMarkup(it);
-  return `<img data-studio data-i="${it.id}" loading="lazy" src="${esc(imgUrl(path))}" alt="${esc(it.description || it.name)}">`;
+  return `<img data-studio${path !== it.studioImg && path === primaryStudio(it) ? " data-primary-override" : ""} data-i="${it.id}" loading="lazy" src="${esc(imgUrl(path))}" alt="${esc(it.description || it.name)}">`;
 }
 document.addEventListener('error', e => {
   // a studio photo that won't load falls back to the older picture; that failing too, a placeholder
-  if (e.target.matches?.('img[data-studio]')){ const it = items[+e.target.dataset.i]; e.target.outerHTML = it ? oldMarkup(it) : missingPhoto; }
+  if (e.target.matches?.('img[data-studio]')){
+    const it = items[+e.target.dataset.i];
+    e.target.outerHTML = !it ? missingPhoto : e.target.hasAttribute('data-primary-override') ? photoMarkup(it, it.studioImg) : oldMarkup(it);
+  }
   else if (e.target.matches?.('img[data-old]')) e.target.outerHTML = missingPhoto;
 }, true);
 const badge = it => studioOn(it) ? `<span class="pa-badge" title="Photographed in Patch Atlas Studio">${CAM}PA</span>` : '';
@@ -791,6 +802,7 @@ function applyRules(){
   listChanged();
 }
 function setRule(key, hide){
+  if (pendingPrimary) { toast('Wait for the photo choice to save'); return; }
   if (!hostClick(hide ? 'ruleAdd' : 'ruleDel', key)) { toast('Only works on the Patch Atlas page'); return; }
   if (hide) RULES.add(key); else RULES.delete(key);  // show it straight away; Patch Atlas confirms within a moment
   applyRules();
@@ -825,7 +837,28 @@ $('vshade').addEventListener('click', closeVis);
 $('vclose').addEventListener('click', closeVis);
 $('vsheet').addEventListener('change', e => { const c = e.target.closest('[data-rule]'); if (c) setRule(c.dataset.rule, !c.checked); });
 $('vsheet').addEventListener('click', e => { const t = e.target.closest('[data-tog]'); if (!t) return; const p = t.dataset.tog; visOpen.has(p) ? visOpen.delete(p) : visOpen.add(p); drawVis(); });
-setInterval(() => { if (readHost()){ refreshPics(); applyRules(); } }, 2000);
+function setPrimarySide(it, useSide2, button){
+  if (!OWNER || pendingPrimary || !alternateSide2(it)) return;
+  const key = side2Key(it);
+  if (RULES.has(key) === useSide2) return;
+  if (!hostClick(useSide2 ? 'ruleAdd' : 'ruleDel', key)) { toast('Only works on the Patch Atlas page'); return; }
+  pendingPrimary = {key, useSide2, expires: Date.now() + 12000};
+  button.disabled = true;
+  button.textContent = 'Saving…';
+}
+setInterval(() => {
+  const changed = readHost();
+  if (pendingPrimary){
+    const {key, useSide2, expires} = pendingPrimary;
+    const saved = RULES.has(key) === useSide2;
+    if (saved || !OWNER || Date.now() >= expires){
+      pendingPrimary = null;
+      toast(saved ? (useSide2 ? 'Side 2 is now the default photo' : 'Original default photo restored') : 'Could not confirm the photo choice. Try again.');
+      if (!changed && $('sheet').classList.contains('open')) openItem(+$('dActions').dataset.id, true);
+    }
+  }
+  if (changed){ refreshPics(); applyRules(); }
+}, 2000);
 
 // ---------- detail ----------
 function copy(text, what){
@@ -878,9 +911,12 @@ function openItem(id, keepFocus){
   }
   else if (studioOn(it) && it.studioImgs?.length > 1) it.studioImgs.forEach((src, n) => {
     if (!studioPath(src)) return;
-    const label = /_2\.(webp|jpg)$/.test(src) ? 'Side 2' : 'Side 1';
-    acts.push(`<button class="btn" data-side="${n}" aria-pressed="${n === 0}">${label}</button>`);
+    acts.push(`<button class="btn" data-side="${n}" aria-pressed="${src === primaryStudio(it)}">${isSide2(src) ? 'Side 2' : 'Side 1'}</button>`);
   });
+  if (OWNER && alternateSide2(it)){
+    const side2 = RULES.has(side2Key(it));
+    acts.push(`<button class="btn" data-primary-side="${side2 ? '1' : '2'}" ${pendingPrimary ? 'disabled' : ''} title="Change the default photo for everyone">${pendingPrimary?.key === side2Key(it) ? 'Saving…' : side2 ? 'Restore default photo' : 'Use Side 2'}</button>`);
+  }
   if (ADMIN && it.studioImg) acts.push(studioOn(it)
     ? `<button class="btn warn" data-hide title="Admins only: hide this studio photo for everyone">Don't show studio photo</button>`
     : `<button class="btn" data-unhide title="Admins only">Show studio photo again</button>`);
@@ -1201,6 +1237,7 @@ $('dActions').addEventListener('click', e => {
     setRule(decalKey(it), on);
     if (RULES.has(decalKey(it)) === on){ toast(on ? 'Marked as a decal' : 'No longer a decal'); openItem(it.id, true); }
   }
+  else if ('primarySide' in b.dataset){ setPrimarySide(it, b.dataset.primarySide === '2', b); }
   else if ('goto' in b.dataset){ openItem(+b.dataset.goto, true); }
   else if ('side' in b.dataset){
     $('dPhoto').innerHTML = photoMarkup(it, it.studioImgs[+b.dataset.side]);
