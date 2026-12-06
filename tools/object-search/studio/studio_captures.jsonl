@@ -44606,3 +44606,7 @@
 {"sens": 2, "spawn": "DZ\\weapons_takistan\\melee\\blade\\scimitar.p3d", "file": "assets/model-images-studio/weapons/scimitar_2.jpg", "view": 1, "imgs": ["assets/model-images/weapons_takistan/melee/blade/scimitar/scimitar.jpg"]}
 {"sens": 2, "spawn": "DZ\\gear\\drinks\\waterpouch_natural.p3d", "spawn_failed": true, "classFallbackChecked": true}
 {"sens": 2, "spawn": "DZ\\weapons\\firearms\\mosin9130mosin_sawn.p3d", "spawn_failed": true, "classFallbackChecked": true}
+{"sens": 2, "spawn": "DZ\\weapons\\pistols\\derringer.p3d", "spawn_failed": true, "classFallbackChecked": true}
+{"sens": 2, "spawn": "DZ\\weapons\\pistols\\pb6p9.p3d", "spawn_failed": true, "classFallbackChecked": true}
+{"sens": 2, "spawn": "DZ\\weapons\\projectiles\\bullet_40mm_smoke_black.p3d", "spawn_failed": true, "classFallbackChecked": true}
+{"sens": 2, "spawn": "DZ\\weapons\\projectiles\\bullet_40mm_smoke_green.p3d", "spawn_failed": true, "classFallbackChecked": true}
