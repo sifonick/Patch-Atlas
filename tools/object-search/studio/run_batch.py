@@ -134,6 +134,16 @@ def upload(message):
     return False
 
 
+def queue_advanced(attempted):
+    """A repeated log row or image overwrite is not a newly resolved object."""
+    from make_capture_list import crashed_spawns, normal_capture_queue, profile_dir
+
+    crashed = crashed_spawns(profile_dir())
+    remaining = {entry["spawn"].lower() for entry in normal_capture_queue(attempted)
+                 if entry["spawn"].lower() not in crashed}
+    return any(entry["spawn"].lower() not in remaining for entry in attempted)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("count", type=int, nargs="?", default=0, help="how many objects to photograph (each gets two pictures)")
@@ -150,7 +160,11 @@ def main():
     ap.add_argument("--one-pc", action="store_true", help="this PC does everything, even with two PCs set up")
     ap.add_argument("--all-decals", action="store_true", help="with --decals: photograph every decal again, even ones already done")
     ap.add_argument("--test", action="store_true", help="with --decals: a trial of a few decals into a test folder; nothing uploaded")
+    ap.add_argument("--check-progress", action="store_true", help="report if a normal batch left its queue unchanged")
     args = ap.parse_args()
+    if args.check_progress and (args.decals or args.redo or args.missing_set or args.retry_failed
+                                or args.no_photos or args.upload_only):
+        ap.error("--check-progress is only for normal photo batches")
     if not os.path.isdir("assets") or not os.path.isdir(os.path.join("tools", "object-search")):
         sys.exit("Run this from the repo root (the folder with assets/ and tools/).")
     if args.upload_only:
@@ -176,13 +190,17 @@ def main():
         # everything again; after a crash, carry on with the ones this run hasn't done yet
         list_args.extend(["--decals-since", str(log_start)])
     attempted = False
+    attempted_entries = {}
+    stalled = False
     attempt = 0
     nothing_left = False
     while not args.no_photos:
         step("Listing the next objects" if attempt == 0 else f"Restarting after a crash ({attempt}/{args.restarts})")
         py("make_capture_list.py", *list_args)
         plan = os.path.join(HERE, "capture_plan.json")
-        if not json.load(open(plan, encoding="utf-8")):
+        with open(plan, encoding="utf-8") as fh:
+            entries = json.load(fh)
+        if not entries:
             print("No eligible objects remain in this selection.")
             nothing_left = True
             break
@@ -192,6 +210,8 @@ def main():
         start_studio(args.studio)
         step("Taking pictures")
         attempted = True
+        if args.check_progress:
+            attempted_entries.update((entry["spawn"].lower(), entry) for entry in entries.values())
         code = py("capture.py", "--wait-window", "180", *(["--test-log"] if args.test else []), check=False)
         close_game()
         if code == 0:
@@ -227,6 +247,9 @@ def main():
         if not (saved or blank or failed):
             print("Stopped: the studio didn't report a single object. Check pa_studio_log.txt.")
             sys.exit(11)
+        stalled = args.check_progress and not nothing_left and not queue_advanced(list(attempted_entries.values()))
+        if stalled:
+            print("No new objects left the missing-photo queue in this batch.")
         print(f"This batch: {saved} pictures saved, {blank} came back blank, {failed} objects wouldn't spawn.")
 
     step("Cutting the pictures out of the background")
@@ -243,6 +266,8 @@ def main():
     print("\nDone. Refresh the Object Finder to see the new pictures.")
     if nothing_left:
         sys.exit(10)  # tells Batch_Continuous.bat that everything has been photographed
+    if stalled:
+        sys.exit(13)  # batch was saved, but the normal queue did not advance
 
 
 if __name__ == "__main__":

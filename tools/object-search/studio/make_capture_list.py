@@ -46,8 +46,14 @@ def old_model_failure(r):
             and not r.get("classFallbackChecked"))
 
 
+def studio_angles(file):
+    """The two filenames written by the standard studio mission."""
+    stem, ext = os.path.splitext(file)
+    return file, f"{stem}_2{ext}"
+
+
 def capture_history():
-    empty = set()
+    blank_views = {}
     failures = {}
     path = os.path.join(HERE, "studio_captures.jsonl")
     if os.path.exists(path):
@@ -65,15 +71,40 @@ def capture_history():
                     continue
                 if record.get("file") or record.get("empty"):
                     failures.pop(key, None)
-                # a blank result counts once it was taken with the more sensitive check
-                # (capture.py marks those "sens": 2); older blank results get one more try
-                if record.get("empty") and (record.get("sens", 0) >= 2 or record.get("decal")):
-                    empty.add(key)
-                elif record.get("empty"):
-                    pass
-                else:
-                    empty.discard(key)
-    return empty, failures
+                # A decal is a different capture mode, handled by decals_taken().
+                # In normal mode a successful view clears only that view's blank.
+                if record.get("decal"):
+                    continue
+                view = record.get("view", 0)
+                if record.get("file"):
+                    if key in blank_views:
+                        blank_views[key].discard(view)
+                elif record.get("empty") and record.get("sens", 0) >= 2:
+                    blank_views.setdefault(key, set()).add(view)
+    return blank_views, failures
+
+
+def normal_capture_queue(entries, retry_failed=False, report=False):
+    """Return objects still eligible for the ordinary missing-photo queue."""
+    blank_views, failures = capture_history()
+    entries = [e for e in entries
+               if not any(os.path.isfile(p) for p in studio_angles(e["file"]))
+               and not {0, 1}.issubset(blank_views.get(e["spawn"].lower(), ()))]
+    if not retry_failed:
+        before = len(entries)
+        entries = [e for e in entries if failures.get(e["spawn"].lower(), 0) < 2]
+        if report and before != len(entries):
+            print(f"Skipped {before - len(entries)} objects after two failed spawn attempts.")
+    # Give fresh objects a turn before retrying failures.
+    return sorted(entries, key=lambda e: failures.get(e["spawn"].lower(), 0))
+
+
+def crashed_spawns(profile):
+    path = os.path.join(profile, "pa_studio_crashed.txt")
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding="utf-8", errors="replace") as log:
+        return {line.strip().lower() for line in log if line.strip()}
 
 
 WEARABLES = {"tops", "headgear", "pants", "shoes", "backpacks", "vests",
@@ -205,7 +236,7 @@ def main():
     decal_done = decals_taken(args.decals_since) if args.decals and args.decals_since >= 0 else decals_taken()
     if args.decals:
         # retake every decal not yet photographed in decal mode, even if it has an (edge-on) picture
-        empty, failures = capture_history()
+        _, failures = capture_history()
         entries = [e for e in entries if e["spawn"].lower() not in decal_done
                    and failures.get(e["spawn"].lower(), 0) < 2]
         for e in entries:
@@ -241,7 +272,7 @@ def main():
         missing = []
         for entry in entries:
             file = entry["file"]
-            angles = (file, os.path.splitext(file)[0] + "_2.jpg")
+            angles = studio_angles(file)
             if entry["spawn"].lower() in tried or any(os.path.isfile(p) for p in angles):
                 continue
             key = os.path.normcase(os.path.normpath(file))
@@ -269,16 +300,7 @@ def main():
                         done.add(record.get("spawn", "").lower())
         entries = [e for e in entries if e["spawn"].lower() not in done]
     elif not args.redo and not args.decals:
-        # skip objects already photographed, and ones that showed nothing last time
-        empty, failures = capture_history()
-        entries = [e for e in entries if not os.path.exists(e["file"]) and e["spawn"].lower() not in empty]
-        if not args.retry_failed:
-            before = len(entries)
-            entries = [e for e in entries if failures.get(e["spawn"].lower(), 0) < 2]
-            if before != len(entries):
-                print(f"Skipped {before - len(entries)} objects after two failed spawn attempts.")
-        # Give fresh objects a turn before retrying failures.
-        entries.sort(key=lambda e: failures.get(e["spawn"].lower(), 0))
+        entries = normal_capture_queue(entries, args.retry_failed, report=True)
     # more than one PC? keep only this PC's share, so no object is photographed twice
     share = read_share()
     if share[1] > 1 and not args.test and not args.one_pc:   # a trial tests the same decals on every PC
@@ -287,9 +309,8 @@ def main():
         print(f"{describe(share)[:1].upper() + describe(share)[1:]}: {len(entries)} of the {before} objects left are this PC's; "
               + ("the other PC does the rest." if share[1] == 2 else "the other PCs do the rest."))
     # objects that crashed the game before (the studio notes them in pa_studio_crashed.txt)
-    crashed_path = os.path.join(args.profile, "pa_studio_crashed.txt")
-    if os.path.exists(crashed_path):
-        crashed = {l.strip().lower() for l in open(crashed_path, encoding="utf-8", errors="replace") if l.strip()}
+    crashed = crashed_spawns(args.profile)
+    if crashed:
         before = len(entries)
         entries = [e for e in entries if e["spawn"].lower() not in crashed]
         if before != len(entries):
