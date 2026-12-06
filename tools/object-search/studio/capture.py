@@ -444,9 +444,13 @@ def _capture(args):
                 break
             last_key = msg["key"]
             entry = plan.get(msg["id"])
-            if not entry or entry["spawn"].lower() != msg["spawn"].lower():
+            if not entry or entry.get("target", entry["spawn"]).lower() != msg["spawn"].lower():
                 sys.exit("The game and capture plan disagree on the object. Restart the studio.")
             recovery = {"recovery": True} if entry.get("recovery") else {}
+            if entry.get("studio_backfill"):
+                recovery["studioBackfill"] = True
+                if entry.get("target"):
+                    recovery["fullModelPath"] = entry["target"]
             recovery["sens"] = 2                  # blank results now come after the sensitive look too
             if entry.get("decal"):
                 recovery["decal"] = True          # taken in decal mode (turned to face the camera)

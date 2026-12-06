@@ -154,7 +154,7 @@ def main():
     ap.add_argument("--push", action="store_true", help="commit and push the new cut-outs and catalogue to GitHub")
     ap.add_argument("--upload-only", action="store_true", help="just upload what's here (no game, no rebuilding pictures)")
     ap.add_argument("--retry-failed", action="store_true", help="also include missing objects that failed to spawn twice")
-    ap.add_argument("--missing-set", choices=("buildings", "loot"))
+    ap.add_argument("--missing-set", choices=("buildings", "loot", "studio"))
     ap.add_argument("--decals", action="store_true", help="decals only, each turned to face the camera")
     ap.add_argument("--redo", action="store_true", help="photograph the selection again, even objects that already have a picture")
     ap.add_argument("--one-pc", action="store_true", help="this PC does everything, even with two PCs set up")
@@ -242,7 +242,7 @@ def main():
                     except (ValueError, UnicodeDecodeError):
                         continue
                     saved += bool(r.get("file"))
-                    blank += bool(r.get("empty") or r.get("stuck"))
+                    blank += bool(r.get("empty") or (r.get("stuck") and args.missing_set != "studio"))
                     failed += bool(r.get("spawn_failed"))
         if not (saved or blank or failed):
             print("Stopped: the studio didn't report a single object. Check pa_studio_log.txt.")
