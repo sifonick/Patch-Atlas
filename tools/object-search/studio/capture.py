@@ -449,6 +449,8 @@ def _capture(args):
             recovery = {"recovery": True} if entry.get("recovery") else {}
             if entry.get("studio_backfill"):
                 recovery["studioBackfill"] = True
+                if entry.get("studio_focus_group"):
+                    recovery["studioFocus"] = True
                 if entry.get("target"):
                     recovery["fullModelPath"] = entry["target"]
             recovery["sens"] = 2                  # blank results now come after the sensitive look too

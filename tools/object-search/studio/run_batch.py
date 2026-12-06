@@ -161,7 +161,10 @@ def main():
     ap.add_argument("--all-decals", action="store_true", help="with --decals: photograph every decal again, even ones already done")
     ap.add_argument("--test", action="store_true", help="with --decals: a trial of a few decals into a test folder; nothing uploaded")
     ap.add_argument("--check-progress", action="store_true", help="report if a normal batch left its queue unchanged")
+    ap.add_argument("--vehicles-props", action="store_true", help="focus Studio backfill on vehicles and props")
     args = ap.parse_args()
+    if args.vehicles_props and (args.missing_set != "studio" or args.decals):
+        ap.error("--vehicles-props requires --missing-set studio without --decals")
     if args.check_progress and (args.decals or args.redo or args.missing_set or args.retry_failed
                                 or args.no_photos or args.upload_only):
         ap.error("--check-progress is only for normal photo batches")
@@ -173,6 +176,8 @@ def main():
     list_args = ["--limit", str(args.count)] + (["--only", args.only] if args.only else [])
     if args.missing_set:
         list_args.extend(["--missing-set", args.missing_set])
+    if args.vehicles_props:
+        list_args.append("--vehicles-props")
     if args.retry_failed:
         list_args.append("--retry-failed")
     if args.decals:

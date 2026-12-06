@@ -108,6 +108,8 @@ class CustomMission: MissionGameplay
 	protected float m_PasLastYaw;        // the angle the current view was framed from
 	protected bool m_PasCreature;        // an animal or zombie: stood on the ground, frozen once its pose is set
 	protected bool m_PasFrozen;
+	protected bool m_PasHoldTransport;
+	protected vector m_PasTransportPose[4];
 	protected bool m_PasFlat;            // decal mode: this decal lies on the ground (face up)
 	protected bool m_PasGround;          // decal mode: a ground decal without "nolc": only draws on real terrain, so it's
 	                                     // laid on the studio map's ground instead of on a wall
@@ -444,6 +446,11 @@ class CustomMission: MissionGameplay
 	// ---- one step per frame ----
 	void PasTick(float dt)
 	{
+		// Physics can initialise after spawning, so keep the pose through both
+		// the settle period and the Python capture/zoom handshake.
+		if (m_PasState == 2 || m_PasState == 3)
+			PasKeepTransportPose();
+
 		if (m_PasState == 1)
 		{
 			if (m_PasIndex >= m_PasIds.Count())
@@ -604,11 +611,36 @@ class CustomMission: MissionGameplay
         return null;
     }
 
+	void PasKeepTransportPose()
+	{
+		if (!m_PasHoldTransport || !m_PasObject)
+			return;
+		if (dBodyIsSet(m_PasObject) && dBodyIsDynamic(m_PasObject))
+		{
+			dBodyEnableGravity(m_PasObject, false);
+			dBodyDynamic(m_PasObject, false);
+		}
+
+		// Some vehicle simulations can update the entity independently of its
+		// rigid body. Restore the staged transform only if it has shifted.
+		vector actual[4];
+		m_PasObject.GetTransform(actual);
+		for (int axis = 0; axis < 4; axis++)
+		{
+			if (vector.Distance(actual[axis], m_PasTransportPose[axis]) > 0.001)
+			{
+				m_PasObject.SetTransform(m_PasTransportPose);
+				return;
+			}
+		}
+	}
+
 	void PasShowObject(string spawn)
 	{
 		float groundY = m_PasBoxFloor;
 		vector pos = PasSlotCentre(m_PasBoxCentre[1]);
 		vector ori = Vector(0, 0, 0);
+		m_PasHoldTransport = false;
 		m_PasObject = PasSpawnModel(spawn, pos);
 		if (!m_PasObject)
 			return;
@@ -650,6 +682,16 @@ class CustomMission: MissionGameplay
 		else
 		{
 			m_PasObject.SetPosition(mid - boxMid);
+			// Include model-only vehicle paths as well as native vehicle classes.
+			string modelKey = PasModelKey(spawn);
+			m_PasHoldTransport = m_PasObject.IsInherited(Transport) || modelKey.IndexOf("dz/vehicles/") == 0;
+			if (m_PasHoldTransport)
+			{
+				m_PasObject.GetTransform(m_PasTransportPose);
+				// Use the intended position even if the native body has not accepted it yet.
+				m_PasTransportPose[3] = mid - boxMid;
+				PasKeepTransportPose();
+			}
 			m_PasTarget = m_PasObject.ModelToWorld((mm[0] + mm[1]) * 0.5);
 		}
 		m_PasCreature = !m_PasDecal && m_PasObject.IsInherited(DayZCreature);
