@@ -111,6 +111,69 @@ WEARABLES = {"tops", "headgear", "pants", "shoes", "backpacks", "vests",
              "gloves", "glasses", "masks", "belts"}
 
 
+def nested_model_paths():
+    path = os.path.join(HERE, "nested_model_paths.txt")
+    with open(path, encoding="utf-8") as fh:
+        return {line.strip().lower() for line in fh if line.strip() and not line.startswith("#")}
+
+
+def full_model_path(model, nested=()):
+    """Use only complete DayZ asset paths; never guess from a class or filename."""
+    parts = (model or "").replace(chr(92), "/").lstrip("/").split("/")
+    if (len(parts) < 3 or parts[0].lower() != "dz"
+            or not parts[-1].lower().endswith(".p3d")
+            or any(part in ("", ".", "..") or "|" in part for part in parts)):
+        return None
+    if "/".join(parts).lower() in nested:
+        parts.insert(-1, parts[-1][:-4])
+    return chr(92).join(["dz", *parts[1:]])
+
+
+def studio_backfill(entries):
+    """Retry missing Finder photos, using full model paths for failed classes."""
+    tried, failed, covered_imgs = set(), set(), set()
+    history = os.path.join(HERE, "studio_captures.jsonl")
+    if os.path.isfile(history):
+        with open(history, encoding="utf-8", errors="replace") as log:
+            for line in log:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                key = (r.get("spawn") or "").lower()
+                if r.get("spawn_failed"):
+                    failed.add(key)
+                elif r.get("file") or r.get("empty"):
+                    failed.discard(key)
+                if r.get("file") and os.path.isfile(r["file"]):
+                    covered_imgs.update(r.get("imgs", []))
+                if r.get("studioBackfill") and (
+                        r.get("empty") or (r.get("spawn_failed") and r.get("fullModelPath"))):
+                    tried.add(key)
+
+    selected, seen_files = [], set()
+    for entry in entries:
+        key = entry["spawn"].lower()
+        file = entry["file"]
+        output = os.path.normcase(os.path.normpath(file))
+        if (key in tried or output in seen_files
+                or any(os.path.isfile(path) for path in studio_angles(file))
+                or all(img in covered_imgs for img in entry["imgs"])):
+            continue
+        path = entry.get("model_path")
+        if key in failed or key.endswith(".p3d") or entry.get("corrected_path"):
+            if not path:
+                continue
+            entry["target"] = path
+            if not key.endswith(".p3d"):
+                entry["fallback"] = entry["spawn"]
+        entry["studio_backfill"] = True
+        seen_files.add(output)
+        selected.append(entry)
+    # Try formerly unspawnable objects first now that we can use their full paths.
+    return sorted(selected, key=lambda e: e["spawn"].lower() not in failed)
+
+
 def recovered_spawns():
     path = os.path.join(HERE, "studio_captures.jsonl")
     tried = set()
@@ -184,19 +247,25 @@ def main():
                     help="with --decals: retake every decal, skipping only those done after this byte of the log")
     ap.add_argument("--redo-since", type=int, default=-1,
                     help="with --redo: skip only the objects photographed after this byte of the log (so a restart carries on)")
-    ap.add_argument("--missing-set", choices=("buildings", "loot"),
-                    help="give objects with neither studio angle one recovery attempt")
+    ap.add_argument("--missing-set", choices=("buildings", "loot", "studio"),
+                    help="recover missing photos for buildings, loot, or all untagged Finder entries")
     args = ap.parse_args()
 
-    items = json.load(open(os.path.join(SEARCH, "catalogue.json"), encoding="utf-8"))["items"]
+    with open(os.path.join(SEARCH, "catalogue.json"), encoding="utf-8") as fh:
+        items = json.load(fh)["items"]
     cats = {c.strip() for c in args.only.split(",") if c.strip()}
     if args.only.strip().lower() == "all":
         cats = set(ALL_CATS)
+    nested = nested_model_paths() if args.missing_set == "studio" else ()
     plan = {}
     skipped_proxy = 0
     for it in items:
         if args.decals:
             if not is_decal(it):
+                continue
+        elif args.missing_set == "studio":
+            # The Finder badge comes from the catalogue; don't retake admin-hidden photos.
+            if it.get("studioImg") or not full_model_path(it.get("model")):
                 continue
         elif args.missing_set == "loot":
             parts = it["img"].lower().split("/")
@@ -226,6 +295,14 @@ def main():
         if key not in plan:
             category = "Vehicles" if "wreck" in where else it["category"]
             plan[key] = {"spawn": spawn, "file": out_name(it.get("class") or spawn, category), "imgs": []}
+        if args.missing_set == "studio":
+            model = it.get("model")
+            path = full_model_path(model, nested)
+            if path != full_model_path(model):
+                plan[key]["model_path"] = path
+                plan[key]["corrected_path"] = True
+            else:
+                plan[key].setdefault("model_path", path)
         plan[key]["imgs"].append(it["img"])
         if it.get("size") and "size" not in plan[key]:
             plan[key]["size"] = it["size"]      # true model size: tells decal mode which way the face points
@@ -253,9 +330,11 @@ def main():
             entries = entries[:: max(1, len(entries) // n)][:n]
             for e in entries:
                 e["file"] = e["file"].replace("assets/model-images-studio/", "assets/model-images-studio/_decal_test/", 1)
-    else:
+    elif args.missing_set != "studio":
         entries = [e for e in entries if e["spawn"].lower() not in decal_done]
-    if args.missing_set:
+    if args.missing_set == "studio":
+        entries = studio_backfill(entries)
+    elif args.missing_set:
         tried = recovered_spawns()
         captured_imgs = set()
         history = os.path.join(HERE, "studio_captures.jsonl")
@@ -312,7 +391,8 @@ def main():
     crashed = crashed_spawns(args.profile)
     if crashed:
         before = len(entries)
-        entries = [e for e in entries if e["spawn"].lower() not in crashed]
+        entries = [e for e in entries if e["spawn"].lower() not in crashed
+                   and e.get("target", e["spawn"]).lower() not in crashed]
         if before != len(entries):
             print(f"Skipped {before - len(entries)} objects that crashed the game before.")
     if args.shuffle:
@@ -328,7 +408,7 @@ def main():
         for e in entries:
             alt = "|" + e["fallback"] if e.get("fallback") else ""
             axis = f"{'' if alt else '|'}|{e['axis']}" if "axis" in e else ""
-            fh.write(f"{e['id']}|{e['spawn']}{alt}{axis}\n")
+            fh.write(f"{e['id']}|{e.get('target', e['spawn'])}{alt}{axis}\n")
     # tells the studio mission to turn each object to face the camera (decal mode) or not
     mode_path = os.path.join(args.profile, "pa_studio_mode.txt")
     if args.decals:
