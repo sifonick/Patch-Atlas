@@ -689,6 +689,8 @@ function more(){
 // ---------- studio photos: badge, and admins can hide one (Patch Atlas page only) ----------
 // On Patch Atlas the page around us sets window.PA_OF = {admin, hidden: [picture paths]}.
 const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const SIDE2_RULE = 'photo:side2:';
+const changedValues = (a, b) => [...a].filter(k => !b.has(k)).concat([...b].filter(k => !a.has(k)));
 let HIDDEN = new Set(), ADMIN = false, OWNER = false, RULES = new Set(), ofSig = '', pendingPrimary = null;
 function readHost(){
   let o = null;
@@ -696,11 +698,16 @@ function readHost(){
   const sig = o ? JSON.stringify([o.admin, o.owner, o.hidden, o.rules]) : '';
   if (sig === ofSig) return false;
   ofSig = sig;
-  ADMIN = !!(o && o.admin === true);
-  OWNER = !!(o && o.owner === true);
-  HIDDEN = new Set((o && o.hidden) || []);
-  RULES = new Set((o && o.rules) || []);
-  return true;
+  const admin = o?.admin === true, owner = o?.owner === true;
+  const hidden = new Set(o?.hidden || []), rules = new Set(o?.rules || []);
+  const ruleChanges = changedValues(RULES, rules);
+  const rebuild = ADMIN !== admin || OWNER !== owner || changedValues(HIDDEN, hidden).length > 0
+    || ruleChanges.some(key => !key.startsWith(SIDE2_RULE));
+  ADMIN = admin;
+  OWNER = owner;
+  HIDDEN = hidden;
+  RULES = rules;
+  return {rebuild, photoKeys: new Set(ruleChanges.filter(k => k.startsWith(SIDE2_RULE)))};
 }
 readHost();
 function studioPath(path){
@@ -718,7 +725,7 @@ function oldPath(path){
 const oldMarkup = it => oldPath(it.img)
   ? `<img data-old loading="lazy" class="oldpic" src="${esc(imgUrl(it.img))}" alt="${esc(it.description || it.name)}">` : missingPhoto;
 // Use a stable catalogue path, not a numeric row ID. Encode it for the host's rule list.
-const side2Key = it => 'photo:side2:' + encodeURIComponent(it.img).replace(/'/g, '%27');
+const side2Key = it => SIDE2_RULE + encodeURIComponent(it.img).replace(/'/g, '%27');
 const isSide2 = path => /_2\.(webp|jpg)$/i.test(path);
 function alternateSide2(it){
   if (!studioOn(it) || !oldPath(it.img) || it.pair !== undefined || it.pairOf !== undefined || isSide2(it.studioImg)) return '';
@@ -837,27 +844,68 @@ $('vshade').addEventListener('click', closeVis);
 $('vclose').addEventListener('click', closeVis);
 $('vsheet').addEventListener('change', e => { const c = e.target.closest('[data-rule]'); if (c) setRule(c.dataset.rule, !c.checked); });
 $('vsheet').addEventListener('click', e => { const t = e.target.closest('[data-tog]'); if (!t) return; const p = t.dataset.tog; visOpen.has(p) ? visOpen.delete(p) : visOpen.add(p); drawVis(); });
-function setPrimarySide(it, useSide2, button){
+function primaryButtonState(it){
+  const side2 = RULES.has(side2Key(it));
+  return {
+    next: side2 ? '1' : '2',
+    label: pendingPrimary?.key === side2Key(it) ? 'Saving…' : side2 ? 'Restore default photo' : 'Use Side 2'
+  };
+}
+function syncPrimaryButton(it){
+  const button = $('dActions').querySelector('[data-primary-side]');
+  if (!button) return;
+  const {next, label} = primaryButtonState(it);
+  button.dataset.primarySide = next;
+  button.setAttribute('aria-disabled', String(!!pendingPrimary));
+  button.textContent = label;
+}
+function refreshPrimaryPhotos(keys){
+  if (!keys.size) return;
+  const affected = it => keys.has(side2Key(it));
+  for (const c of $('grid').querySelectorAll('.card')){
+    const it = items[+c.dataset.id];
+    if (affected(it)) c.querySelector('.thumb').innerHTML = photoMarkup(it) + badge(it);
+  }
+  if ($('lsheet').classList.contains('open') && listed().some(({it}) => affected(it))) drawList();
+  if ($('sheet').classList.contains('open')){
+    const it = items[+$('dActions').dataset.id];
+    if (affected(it)){
+      const path = primaryStudio(it);
+      $('dPhoto').innerHTML = photoMarkup(it, path);
+      for (const b of $('dActions').querySelectorAll('[data-side]'))
+        b.setAttribute('aria-pressed', String(it.studioImgs[+b.dataset.side] === path));
+    }
+  }
+}
+function setPrimarySide(it, useSide2){
   if (!OWNER || pendingPrimary || !alternateSide2(it)) return;
   const key = side2Key(it);
   if (RULES.has(key) === useSide2) return;
   if (!hostClick(useSide2 ? 'ruleAdd' : 'ruleDel', key)) { toast('Only works on the Patch Atlas page'); return; }
   pendingPrimary = {key, useSide2, expires: Date.now() + 12000};
-  button.disabled = true;
-  button.textContent = 'Saving…';
+  syncPrimaryButton(it);
 }
 setInterval(() => {
-  const changed = readHost();
+  const changes = readHost();
+  let finished = false;
   if (pendingPrimary){
     const {key, useSide2, expires} = pendingPrimary;
     const saved = RULES.has(key) === useSide2;
     if (saved || !OWNER || Date.now() >= expires){
       pendingPrimary = null;
       toast(saved ? (useSide2 ? 'Side 2 is now the default photo' : 'Original default photo restored') : 'Could not confirm the photo choice. Try again.');
-      if (!changed && $('sheet').classList.contains('open')) openItem(+$('dActions').dataset.id, true);
+      finished = true;
     }
   }
-  if (changed){ refreshPics(); applyRules(); }
+  if (changes?.rebuild){
+    refreshPics();
+    applyRules();
+  } else {
+    // Photo choices don't change the results. Keep loaded cards, scroll and focus in place.
+    if (changes) refreshPrimaryPhotos(changes.photoKeys);
+    if ((changes?.photoKeys.size || finished) && $('sheet').classList.contains('open'))
+      syncPrimaryButton(items[+$('dActions').dataset.id]);
+  }
 }, 2000);
 
 // ---------- detail ----------
@@ -914,8 +962,8 @@ function openItem(id, keepFocus){
     acts.push(`<button class="btn" data-side="${n}" aria-pressed="${src === primaryStudio(it)}">${isSide2(src) ? 'Side 2' : 'Side 1'}</button>`);
   });
   if (OWNER && alternateSide2(it)){
-    const side2 = RULES.has(side2Key(it));
-    acts.push(`<button class="btn" data-primary-side="${side2 ? '1' : '2'}" ${pendingPrimary ? 'disabled' : ''} title="Change the default photo for everyone">${pendingPrimary?.key === side2Key(it) ? 'Saving…' : side2 ? 'Restore default photo' : 'Use Side 2'}</button>`);
+    const {next, label} = primaryButtonState(it);
+    acts.push(`<button class="btn" data-primary-side="${next}" aria-disabled="${!!pendingPrimary}" title="Change the default photo for everyone">${label}</button>`);
   }
   if (ADMIN && it.studioImg) acts.push(studioOn(it)
     ? `<button class="btn warn" data-hide title="Admins only: hide this studio photo for everyone">Don't show studio photo</button>`
@@ -1237,7 +1285,7 @@ $('dActions').addEventListener('click', e => {
     setRule(decalKey(it), on);
     if (RULES.has(decalKey(it)) === on){ toast(on ? 'Marked as a decal' : 'No longer a decal'); openItem(it.id, true); }
   }
-  else if ('primarySide' in b.dataset){ setPrimarySide(it, b.dataset.primarySide === '2', b); }
+  else if ('primarySide' in b.dataset){ setPrimarySide(it, b.dataset.primarySide === '2'); }
   else if ('goto' in b.dataset){ openItem(+b.dataset.goto, true); }
   else if ('side' in b.dataset){
     $('dPhoto').innerHTML = photoMarkup(it, it.studioImgs[+b.dataset.side]);
