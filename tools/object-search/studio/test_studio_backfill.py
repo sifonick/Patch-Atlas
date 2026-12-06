@@ -108,5 +108,32 @@ class StudioBackfillTests(unittest.TestCase):
         self.assertEqual(self.plan("--missing-set", "studio"), [])
 
 
+    def test_focused_queue_retries_old_blank_once(self):
+        self.poster.update(model="dz/structures/furniture/posters/morse.p3d", sub="Props & furniture")
+        self.set_catalogue(self.poster)
+        (self.studio / "nested_model_paths.txt").touch()
+        self.record(empty=True, studioBackfill=True, view=0)
+        self.assertEqual(self.plan("--missing-set", "studio"), [])
+        flags = ("--missing-set", "studio", "--vehicles-props")
+        self.assertEqual(self.plan(*flags), [self.poster["class"]])
+        self.record(empty=True, studioBackfill=True, studioFocus=True, view=0)
+        self.assertEqual(self.plan(*flags), [])
+
+    def test_focused_trial_mixes_cars_boats_bikes_and_props(self):
+        def fixture(name, category, group):
+            return {"name": name, "class": "PA_" + name, "img": name + ".jpg",
+                    "model": "dz/example/" + name + ".p3d", "category": category, "sub": group}
+        self.set_catalogue(fixture("wall", "Structures", "Walls & fences"),
+                           fixture("car", "Vehicles", "Cars & trucks"),
+                           fixture("car2", "Vehicles", "Cars & trucks"),
+                           fixture("boat", "Vehicles", "Boats"),
+                           fixture("bike", "Vehicles", "Bikes"),
+                           fixture("bath", "Structures", "Props & furniture"))
+        (self.studio / "nested_model_paths.txt").touch()
+        plan = self.plan("--missing-set", "studio", "--vehicles-props", "--limit", "4")
+        self.assertEqual([x.split(chr(92))[-1] for x in plan],
+                         ["car.p3d", "boat.p3d", "bike.p3d", "bath.p3d"])
+
+
 if __name__ == "__main__":
     unittest.main()

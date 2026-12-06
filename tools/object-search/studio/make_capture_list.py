@@ -10,6 +10,7 @@ Writes:
   tools/object-search/studio/capture_plan.json which picture belongs to which catalogue images
 """
 import argparse
+from collections import deque
 import json
 import os
 import random
@@ -129,7 +130,32 @@ def full_model_path(model, nested=()):
     return chr(92).join(["dz", *parts[1:]])
 
 
-def studio_backfill(entries):
+STUDIO_FOCUS_ORDER = ("Cars & trucks", "Boats", "Bikes", "Props & furniture", "Other vehicles")
+
+
+def studio_focus_group(it):
+    category, sub = it.get("category"), it.get("sub")
+    if category == "Vehicles":
+        return sub if sub in STUDIO_FOCUS_ORDER[:3] else "Other vehicles"
+    if category == "Structures" and sub == "Props & furniture":
+        return sub
+    return None
+
+
+def interleave_studio_focus(entries):
+    # The small trial must include different kinds, not just the first alphabetical vehicles.
+    groups = {group: deque() for group in STUDIO_FOCUS_ORDER}
+    for entry in entries:
+        groups[entry["studio_focus_group"]].append(entry)
+    result = []
+    while any(groups.values()):
+        for group in groups.values():
+            if group:
+                result.append(group.popleft())
+    return result
+
+
+def studio_backfill(entries, focus=False):
     """Retry missing Finder photos, using full model paths for failed classes."""
     tried, failed, covered_imgs = set(), set(), set()
     history = os.path.join(HERE, "studio_captures.jsonl")
@@ -147,7 +173,7 @@ def studio_backfill(entries):
                     failed.discard(key)
                 if r.get("file") and os.path.isfile(r["file"]):
                     covered_imgs.update(r.get("imgs", []))
-                if r.get("studioBackfill") and (
+                if r.get("studioBackfill") and (not focus or r.get("studioFocus")) and (
                         r.get("empty") or (r.get("spawn_failed") and r.get("fullModelPath"))):
                     tried.add(key)
 
@@ -171,7 +197,8 @@ def studio_backfill(entries):
         seen_files.add(output)
         selected.append(entry)
     # Try formerly unspawnable objects first now that we can use their full paths.
-    return sorted(selected, key=lambda e: e["spawn"].lower() not in failed)
+    selected.sort(key=lambda e: e["spawn"].lower() not in failed)
+    return interleave_studio_focus(selected) if focus else selected
 
 
 def recovered_spawns():
@@ -249,7 +276,11 @@ def main():
                     help="with --redo: skip only the objects photographed after this byte of the log (so a restart carries on)")
     ap.add_argument("--missing-set", choices=("buildings", "loot", "studio"),
                     help="recover missing photos for buildings, loot, or all untagged Finder entries")
+    ap.add_argument("--vehicles-props", action="store_true",
+                    help="with --missing-set studio, prioritise vehicles and furniture/props")
     args = ap.parse_args()
+    if args.vehicles_props and (args.missing_set != "studio" or args.decals):
+        ap.error("--vehicles-props requires --missing-set studio without --decals")
 
     with open(os.path.join(SEARCH, "catalogue.json"), encoding="utf-8") as fh:
         items = json.load(fh)["items"]
@@ -265,7 +296,8 @@ def main():
                 continue
         elif args.missing_set == "studio":
             # The Finder badge comes from the catalogue; don't retake admin-hidden photos.
-            if it.get("studioImg") or not full_model_path(it.get("model")):
+            if (it.get("studioImg") or not full_model_path(it.get("model"))
+                    or (args.vehicles_props and not studio_focus_group(it))):
                 continue
         elif args.missing_set == "loot":
             parts = it["img"].lower().split("/")
@@ -296,6 +328,8 @@ def main():
             category = "Vehicles" if "wreck" in where else it["category"]
             plan[key] = {"spawn": spawn, "file": out_name(it.get("class") or spawn, category), "imgs": []}
         if args.missing_set == "studio":
+            if args.vehicles_props:
+                plan[key].setdefault("studio_focus_group", studio_focus_group(it))
             model = it.get("model")
             path = full_model_path(model, nested)
             if path != full_model_path(model):
@@ -333,7 +367,7 @@ def main():
     elif args.missing_set != "studio":
         entries = [e for e in entries if e["spawn"].lower() not in decal_done]
     if args.missing_set == "studio":
-        entries = studio_backfill(entries)
+        entries = studio_backfill(entries, focus=args.vehicles_props)
     elif args.missing_set:
         tried = recovered_spawns()
         captured_imgs = set()
