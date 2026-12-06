@@ -15,19 +15,33 @@ cd /d "%~dp0..\..\.."
 if exist "%HERE%STOP.txt" del "%HERE%STOP.txt"
 set BATCH=0
 set FAILS=0
+set STALLED=0
 :loop
 if exist "%HERE%STOP.txt" goto stopped
 set /a BATCH+=1
 echo.
 echo ==================== Batch %BATCH% (%DATE% %TIME:~0,5%) ====================
-python tools\object-search\studio\run_batch.py 200 --only all --push
+python tools\object-search\studio\run_batch.py 200 --only all --push --check-progress
 set RC=%ERRORLEVEL%
 rem 10 = nothing left, 11 = the studio reported nothing at all, 12 = upload failed (pictures kept)
+rem 13 = batch recorded results, but no object was resolved
+if %RC% EQU 13 goto stalled
 if %RC% EQU 10 goto done
 if %RC% EQU 11 goto noprogress
 if %RC% NEQ 0 goto failed
 set FAILS=0
+set STALLED=0
 goto loop
+:stalled
+set FAILS=0
+set /a STALLED+=1
+if %STALLED% GEQ 2 goto stalledout
+echo No new objects completed. Trying once more in case this was a first failed attempt.
+goto loop
+:stalledout
+echo Two batches in a row did not advance the photo queue. Saved pictures were kept.
+echo Check pa_studio_log.txt before restarting.
+goto end
 :failed
 set /a FAILS+=1
 if %FAILS% GEQ 3 goto gaveup
