@@ -43224,3 +43224,5 @@
 {"sens": 2, "spawn": "StaticObj_MorsePoster", "file": "assets/model-images-studio/structures/staticobj_morseposter_2.jpg", "view": 1, "imgs": ["assets/model-images/structures_takistan/props/posters/staticobj_morseposter/staticobj_morseposter.jpg"]}
 {"sens": 2, "spawn": "StaticObj_MorsePoster", "empty": true, "view": 0, "imgs": ["assets/model-images/structures_takistan/props/posters/staticobj_morseposter/staticobj_morseposter.jpg"]}
 {"sens": 2, "spawn": "StaticObj_MorsePoster", "file": "assets/model-images-studio/structures/staticobj_morseposter_2.jpg", "view": 1, "imgs": ["assets/model-images/structures_takistan/props/posters/staticobj_morseposter/staticobj_morseposter.jpg"]}
+{"sens": 2, "spawn": "StaticObj_MorsePoster", "empty": true, "view": 0, "imgs": ["assets/model-images/structures_takistan/props/posters/staticobj_morseposter/staticobj_morseposter.jpg"]}
+{"sens": 2, "spawn": "StaticObj_MorsePoster", "file": "assets/model-images-studio/structures/staticobj_morseposter_2.jpg", "view": 1, "imgs": ["assets/model-images/structures_takistan/props/posters/staticobj_morseposter/staticobj_morseposter.jpg"]}
