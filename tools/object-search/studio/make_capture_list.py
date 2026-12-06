@@ -142,9 +142,105 @@ def studio_focus_group(it):
     return None
 
 
-def interleave_studio_focus(entries):
+WEAR_FOCUS_ORDER = ("Backpacks", "Gloves")
+# Match legacy Finder labels to exact vanilla CfgVehicles names listed in Bohemia's
+# DayZ Central Economy. Do not guess colour or class for unclear labels.
+# https://github.com/BohemiaInteractive/DayZ-Central-Economy/blob/master/dayzOffline.chernarusplus/db/types.xml
+WEAR_CLASSES = {
+    "alice_bag_black": "AliceBag_Black",
+    "alice_bag_camo": "AliceBag_Camo",
+    "alice_bag_green": "AliceBag_Green",
+    "army_pouch_beige": "ArmyPouch_Beige",
+    "army_pouch_black": "ArmyPouch_Black",
+    "army_pouch_camo": "ArmyPouch_Camo",
+    "army_pouch_green": "ArmyPouch_Green",
+    "assault_bag_black": "AssaultBag_Black",
+    "assault_bag_green": "AssaultBag_Green",
+    "assault_bag_ttsko": "AssaultBag_Ttsko",
+    "assault_bag_winter": "AssaultBag_Winter",
+    "burlap_backpack": "ImprovisedBag",
+    "burlap_courier_bag": "CourierBag",
+    "canvas_bag_medical": "CanvasBag_Medical",
+    "canvas_bag_olive": "CanvasBag_Olive",
+    "combat_backpack": "TortillaBag",
+    "combat_backpack_winter": "TortillaBag_Winter",
+    "coyote_brown": "CoyoteBag_Brown",
+    "coyote_green": "CoyoteBag_Green",
+    "coyote_winter": "CoyoteBag_Winter",
+    "drysack_bag_green": "DrysackBag_Green",
+    "drysack_bag_green 2": "DrysackBag_Green",
+    "drysack_bag_orange": "DrysackBag_Orange",
+    "drysack_bag_yellow": "DrysackBag_Yellow",
+    "duffel_bag_green": "DuffelBagSmall_Green",
+    "fur_backpack": "FurImprovisedBag",
+    "fur_courier_bag": "FurCourierBag",
+    "hiking_backpack_blue": "TaloonBag_Blue",
+    "hiking_backpack_green": "TaloonBag_Green",
+    "hiking_backpack_orange": "TaloonBag_Orange",
+    "hiking_backpack_violet": "TaloonBag_Violet",
+    "hunting_bag": "HuntingBag",
+    "hunting_bag_hannah": "HuntingBag_Hannah",
+    "leather_gloves_beige": "LeatherGloves_Beige",
+    "leather_gloves_black": "LeatherGloves_Black",
+    "leather_gloves_brown": "LeatherGloves_Brown",
+    "leather_gloves_natural": "LeatherGloves_Natural",
+    "mountain_bag_blue": "MountainBag_Blue",
+    "mountain_bag_green": "MountainBag_Green",
+    "mountain_bag_orange": "MountainBag_Orange",
+    "mountain_bag_red": "MountainBag_Red",
+    "nbc_gloves_gray": "NBCGlovesGray",
+    "nbc_gloves_yellow": "NBCGlovesYellow",
+    "omno_gloves_brown": "OMNOGloves_Brown",
+    "omno_gloves_gray": "OMNOGloves_Gray",
+    "padded_gloves_beige": "PaddedGloves_Beige",
+    "padded_gloves_brown": "PaddedGloves_Brown",
+    "padded_gloves_threat": "PaddedGloves_Threat",
+    "school_backpack_blue": "ChildBag_Blue",
+    "school_backpack_green": "ChildBag_Green",
+    "school_backpack_red": "ChildBag_Red",
+    "ski_gloves_90s": "SkiGloves_90s",
+    "ski_gloves_blue": "SkiGloves_Blue",
+    "ski_gloves_red": "SkiGloves_Red",
+    "sling_bag_black": "Slingbag_Black",
+    "sling_bag_brown": "Slingbag_Brown",
+    "sling_bag_grey": "Slingbag_Gray",
+    "surgical_gloves_blue": "SurgicalGloves_Blue",
+    "surgical_gloves_green": "SurgicalGloves_Green",
+    "surgical_gloves_light_blue": "SurgicalGloves_LightBlue",
+    "surgical_gloves_white": "SurgicalGloves_White",
+    "tactical_gloves_beige": "TacticalGloves_Beige",
+    "tactical_gloves_black": "TacticalGloves_Black",
+    "tactical_gloves_green": "TacticalGloves_Green",
+    "utility_buttpack": "SmershBag",
+    "wool_gloves_black": "WoolGloves_Black",
+    "wool_gloves_christmas_blue": "WoolGloves_ChristmasBlue",
+    "wool_gloves_christmas_red": "WoolGloves_ChristmasRed",
+    "wool_gloves_fingerless_black": "WoolGlovesFingerless_Black",
+    "wool_gloves_fingerless_christmas_blue": "WoolGlovesFingerless_ChristmasBlue",
+    "wool_gloves_fingerless_christmas_red": "WoolGlovesFingerless_ChristmasRed",
+    "wool_gloves_fingerless_green": "WoolGlovesFingerless_Green",
+    "wool_gloves_fingerless_tan": "WoolGlovesFingerless_Tan",
+    "wool_gloves_fingerless_white": "WoolGlovesFingerless_White",
+    "wool_gloves_green": "WoolGloves_Green",
+    "wool_gloves_tan": "WoolGloves_Tan",
+    "wool_gloves_white": "WoolGloves_White",
+    "working_gloves_beige": "WorkingGloves_Beige",
+    "working_gloves_black": "WorkingGloves_Black",
+    "working_gloves_brown": "WorkingGloves_Brown",
+    "working_gloves_yellow": "WorkingGloves_Yellow",
+}
+
+
+def wear_focus_group(it):
+    sub = it.get("sub")
+    if it.get("category") == "Characters" and sub in WEAR_FOCUS_ORDER and it["name"] != "bare_hands":
+        return sub
+    return None
+
+
+def interleave_studio_focus(entries, order=STUDIO_FOCUS_ORDER):
     # The small trial must include different kinds, not just the first alphabetical vehicles.
-    groups = {group: deque() for group in STUDIO_FOCUS_ORDER}
+    groups = {group: deque() for group in order}
     for entry in entries:
         groups[entry["studio_focus_group"]].append(entry)
     result = []
@@ -155,7 +251,7 @@ def interleave_studio_focus(entries):
     return result
 
 
-def studio_backfill(entries, focus=False):
+def studio_backfill(entries, focus=False, order=STUDIO_FOCUS_ORDER):
     """Retry missing Finder photos, using full model paths for failed classes."""
     tried, failed, covered_imgs = set(), set(), set()
     history = os.path.join(HERE, "studio_captures.jsonl")
@@ -198,7 +294,10 @@ def studio_backfill(entries, focus=False):
         selected.append(entry)
     # Try formerly unspawnable objects first now that we can use their full paths.
     selected.sort(key=lambda e: e["spawn"].lower() not in failed)
-    return interleave_studio_focus(selected) if focus else selected
+    if focus and order == WEAR_FOCUS_ORDER:
+        # Test real class spawns before the legacy raw-only rows.
+        selected.sort(key=lambda e: e["spawn"].lower().endswith(".p3d"))
+    return interleave_studio_focus(selected, order) if focus else selected
 
 
 def recovered_spawns():
@@ -278,9 +377,14 @@ def main():
                     help="recover missing photos for buildings, loot, or all untagged Finder entries")
     ap.add_argument("--vehicles-props", action="store_true",
                     help="with --missing-set studio, prioritise vehicles and furniture/props")
+    ap.add_argument("--bags-gloves", action="store_true", help="focus Studio backfill on backpacks and gloves")
     args = ap.parse_args()
-    if args.vehicles_props and (args.missing_set != "studio" or args.decals):
-        ap.error("--vehicles-props requires --missing-set studio without --decals")
+    if args.bags_gloves and args.vehicles_props:
+        ap.error("choose only one Studio focus")
+    if (args.vehicles_props or args.bags_gloves) and (args.missing_set != "studio" or args.decals):
+        ap.error("Studio focus requires --missing-set studio without --decals")
+    focus_group = wear_focus_group if args.bags_gloves else studio_focus_group if args.vehicles_props else None
+    focus_order = WEAR_FOCUS_ORDER if args.bags_gloves else STUDIO_FOCUS_ORDER
 
     with open(os.path.join(SEARCH, "catalogue.json"), encoding="utf-8") as fh:
         items = json.load(fh)["items"]
@@ -297,7 +401,7 @@ def main():
         elif args.missing_set == "studio":
             # The Finder badge comes from the catalogue; don't retake admin-hidden photos.
             if (it.get("studioImg") or not full_model_path(it.get("model"))
-                    or (args.vehicles_props and not studio_focus_group(it))):
+                    or (focus_group and not focus_group(it))):
                 continue
         elif args.missing_set == "loot":
             parts = it["img"].lower().split("/")
@@ -315,7 +419,10 @@ def main():
         if "proxy" in where and not (it.get("class") or "").startswith("PA_"):
             skipped_proxy += 1  # proxies are pieces of other models, not objects of their own
             continue
-        if it.get("class") and not (it["class"].startswith("PA_") and it.get("model")):
+        wear_class = WEAR_CLASSES.get(it["name"].lower()) if args.bags_gloves and not it.get("class") else None
+        if wear_class:
+            spawn = wear_class
+        elif it.get("class") and not (it["class"].startswith("PA_") and it.get("model")):
             spawn = it["class"]
         elif it.get("model"):
             # PA_ classes only name a model: place the model itself, which is safer (no game logic)
@@ -326,10 +433,13 @@ def main():
         key = spawn.lower()
         if key not in plan:
             category = "Vehicles" if "wreck" in where else it["category"]
-            plan[key] = {"spawn": spawn, "file": out_name(it.get("class") or spawn, category), "imgs": []}
+            # Use the original Finder stem for known class aliases, not a filename
+            # belonging to a different (already photographed) catalogue row.
+            file_stem = os.path.splitext(os.path.basename(it["img"]))[0] if wear_class else it.get("class") or spawn
+            plan[key] = {"spawn": spawn, "file": out_name(file_stem, category), "imgs": []}
         if args.missing_set == "studio":
-            if args.vehicles_props:
-                plan[key].setdefault("studio_focus_group", studio_focus_group(it))
+            if focus_group:
+                plan[key].setdefault("studio_focus_group", focus_group(it))
             model = it.get("model")
             path = full_model_path(model, nested)
             if path != full_model_path(model):
@@ -367,7 +477,7 @@ def main():
     elif args.missing_set != "studio":
         entries = [e for e in entries if e["spawn"].lower() not in decal_done]
     if args.missing_set == "studio":
-        entries = studio_backfill(entries, focus=args.vehicles_props)
+        entries = studio_backfill(entries, focus=bool(focus_group), order=focus_order)
     elif args.missing_set:
         tried = recovered_spawns()
         captured_imgs = set()
