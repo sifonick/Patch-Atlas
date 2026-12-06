@@ -162,9 +162,12 @@ def main():
     ap.add_argument("--test", action="store_true", help="with --decals: a trial of a few decals into a test folder; nothing uploaded")
     ap.add_argument("--check-progress", action="store_true", help="report if a normal batch left its queue unchanged")
     ap.add_argument("--vehicles-props", action="store_true", help="focus Studio backfill on vehicles and props")
+    ap.add_argument("--bags-gloves", action="store_true", help="focus Studio backfill on backpacks and gloves")
     args = ap.parse_args()
-    if args.vehicles_props and (args.missing_set != "studio" or args.decals):
-        ap.error("--vehicles-props requires --missing-set studio without --decals")
+    if args.bags_gloves and args.vehicles_props:
+        ap.error("choose only one Studio focus")
+    if (args.vehicles_props or args.bags_gloves) and (args.missing_set != "studio" or args.decals):
+        ap.error("Studio focus requires --missing-set studio without --decals")
     if args.check_progress and (args.decals or args.redo or args.missing_set or args.retry_failed
                                 or args.no_photos or args.upload_only):
         ap.error("--check-progress is only for normal photo batches")
@@ -178,6 +181,8 @@ def main():
         list_args.extend(["--missing-set", args.missing_set])
     if args.vehicles_props:
         list_args.append("--vehicles-props")
+    if args.bags_gloves:
+        list_args.append("--bags-gloves")
     if args.retry_failed:
         list_args.append("--retry-failed")
     if args.decals:
