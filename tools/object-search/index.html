@@ -489,11 +489,27 @@ async function loadVectors(kind, hash){
     note(kind === 'image' ? 'Picture search data (embeddings.bin) not found: run build_embeddings.py.' : 'Description search data (text_embeddings.bin) not found: run build_text_index.py.');
   }
 }
+// These first angles show the Steam overlay, not the in-game model.
+const quarantinedStudioPhotos = new Set([
+  '1pn51_opticview', 'opticview_longrange', 'opticview_mark4',
+  'opticview_mark4_off', 'opticview_pso1_vss', 'starlightscope_cover_opticview',
+  'starlightscope_opticview'
+].map(name => 'assets/model-images-studio/weapons/' + name + '.jpg'));
+
+function omitQuarantinedStudioPhotos(it){
+  if (!quarantinedStudioPhotos.has(it.studioImg) &&
+      !it.studioImgs?.some(path => quarantinedStudioPhotos.has(path))) return;
+  const views = (it.studioImgs || []).filter(path =>
+    studioPath(path) && !quarantinedStudioPhotos.has(path));
+  if (quarantinedStudioPhotos.has(it.studioImg)) it.studioImg = views[0];
+  it.studioImgs = views;
+}
 async function loadData(){
   const catData = await (await fetch(DATA_BASE + 'catalogue.json')).json();
   items = catData.items;
   SUBCATS = catData.subcats || {};
   for (const it of items){
+    omitQuarantinedStudioPhotos(it);
     it.alsoCalled = it.alsoCalled || [];
     it._also = ' ' + it.alsoCalled.join(' ') + ' ';
     it._text = (it.name + ' ' + (it.class || '') + ' ' + it.tags.join(' ') + ' ' + (it.description || '') + it._also).toLowerCase();
