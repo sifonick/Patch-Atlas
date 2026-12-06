@@ -583,6 +583,61 @@ class CustomMission: MissionGameplay
         return obj;
     }
 
+    void PasEnsureModelClassIndex()
+    {
+        if (m_PasModelClasses)
+            return;
+        m_PasModelClasses = new map<string, string>;
+        PasIndexClasses("CfgVehicles");
+        PasIndexClasses("CfgWeapons");
+        PasIndexClasses("CfgMagazines");
+    }
+
+    Transport PasTryStudioTransport(string cls, vector pos, int flags)
+    {
+        if (cls == "")
+            return null;
+        string cfg = "CfgVehicles " + cls;
+        if (!GetGame().ConfigIsExisting(cfg) || GetGame().ConfigGetInt(cfg + " scope") != 2)
+            return null;
+        Object candidate = GetGame().CreateObjectEx(cls, pos, flags, RF_IGNORE);
+        if (!candidate)
+            return null;
+        Transport vehicle = Transport.Cast(candidate);
+        if (!vehicle)
+            GetGame().ObjectDelete(candidate);
+        return vehicle;
+    }
+
+    Transport PasSpawnVehicleModel(string modelKey, vector pos, int flags)
+    {
+        // Prefer the catalogue's explicit class, then the model's own class name.
+        // This preserves colour variants when their config shares a base model.
+        string alt = m_PasAlt[m_PasIndex];
+        Transport vehicle = PasTryStudioTransport(alt, pos, flags);
+        if (vehicle)
+            return vehicle;
+
+        TStringArray parts = new TStringArray;
+        modelKey.Split("/", parts);
+        if (parts.Count() == 0)
+            return null;
+        string stem = parts[parts.Count() - 1];
+        stem.Replace(".p3d", "");
+        if (stem != alt)
+        {
+            vehicle = PasTryStudioTransport(stem, pos, flags);
+            if (vehicle)
+                return vehicle;
+        }
+
+        PasEnsureModelClassIndex();
+        string matched;
+        if (m_PasModelClasses.Find(modelKey, matched) && matched != alt && matched != stem)
+            return PasTryStudioTransport(matched, pos, flags);
+        return null;
+    }
+
     Object PasFallback(string model, vector pos, int flags)
     {
         Object obj = PasTryType(m_PasAlt[m_PasIndex], pos, flags);
@@ -598,13 +653,7 @@ class CustomMission: MissionGameplay
         obj = PasTryType(stem, pos, flags);
         if (obj)
             return obj;
-        if (!m_PasModelClasses)
-        {
-            m_PasModelClasses = new map<string, string>;
-            PasIndexClasses("CfgVehicles");
-            PasIndexClasses("CfgWeapons");
-            PasIndexClasses("CfgMagazines");
-        }
+        PasEnsureModelClassIndex();
         string matched;
         if (m_PasModelClasses.Find(key, matched) && matched != stem && matched != m_PasAlt[m_PasIndex])
             return PasTryType(matched, pos, flags);
@@ -927,7 +976,10 @@ class CustomMission: MissionGameplay
 		string modelKey = PasModelKey(spawn);
 		if (spawn.Contains("\\") || spawn.Contains("/") || (modelKey.Length() >= 4 && modelKey.Substring(modelKey.Length() - 4, 4) == ".p3d"))
 		{
-			obj = GetGame().CreateStaticObjectUsingP3D(spawn, pos, ori, 1.0, true);
+			if (!m_PasDecal && modelKey.IndexOf("dz/vehicles/") == 0 && !modelKey.Contains("/proxy/"))
+				obj = PasSpawnVehicleModel(modelKey, pos, flags);
+			if (!obj)
+				obj = GetGame().CreateStaticObjectUsingP3D(spawn, pos, ori, 1.0, true);
 			if (!obj)
 				obj = PasFallback(spawn, pos, flags);
 		}
@@ -942,6 +994,19 @@ class CustomMission: MissionGameplay
 		{
 			EntityAI ent = EntityAI.Cast(obj);
 			ent.SetAllowDamage(false);
+		}
+		// Use each real vehicle's own factory/debug preset. It knows its
+		// compatible wheels, colour-matched bodywork and mechanical parts.
+		if (!m_PasDecal)
+		{
+			Transport transport = Transport.Cast(obj);
+			if (transport)
+			{
+				transport.OnDebugSpawn();
+				PasLog("Studio vehicle " + transport.GetType() + ": " + transport.GetInventory().AttachmentCount().ToString() + " attachments fitted");
+			}
+			else if (modelKey.IndexOf("dz/vehicles/") == 0 && !modelKey.Contains("/proxy/"))
+				PasLog("Studio vehicle model only (no matching class with attachments): " + spawn);
 		}
 		return obj;
 	}
