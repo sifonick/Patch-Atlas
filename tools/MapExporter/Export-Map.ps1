@@ -17,7 +17,7 @@ param(
     [string]$World,
     [string]$Mods = '',
     [string]$ServerFolder,
-    [string]$OutputFolder = (Join-Path $PSScriptRoot 'Exports'),
+    [string]$OutputFolder,   # default: the Exports folder next to this script
     [string]$MapId,
     [string]$MapName,
     [int]$HeightSpacing = 4,
@@ -29,6 +29,9 @@ param(
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 $ErrorActionPreference = 'Stop'
+# set here, not as a param() default: with [CmdletBinding()] Windows PowerShell 5.1
+# leaves $PSScriptRoot empty while defaults are evaluated
+if (!$OutputFolder) { $OutputFolder = Join-Path $PSScriptRoot 'Exports' }
 
 # Accept the pack builder's --option spellings, and say so if an option isn't recognised
 # (before this, unknown options were silently ignored, so --tiles built a pack without tiles).
