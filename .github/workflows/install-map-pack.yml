@@ -1,0 +1,181 @@
+# Installs a Patch Atlas map pack that was uploaded on the website.
+#
+# The website (Bubble) can't unzip files and caps one upload at 50 MB, so its "Install a
+# map pack" box uploads the pack zip in parts and starts this workflow with their links.
+# This job joins the parts, checks the pack, copies it into the repo under the website's
+# key for that map (tools/MapPackInstaller/install_map_pack.py), commits it to main,
+# republishes GitHub Pages and then tells the website the result, so the website can set
+# up the map's layer (terrain, buildings, roads, place names) without any manual steps.
+#
+# One-time setup (repo Settings > Secrets and variables > Actions):
+#   secret BUBBLE_API_TOKEN   an API token from Bubble (Settings > API > API tokens)
+# The website calls this workflow with a fine-grained GitHub token that has
+# "Actions: read and write" on this repository only.
+name: Install map pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "Links to the pack zip, or its parts in order, separated by spaces"
+        required: true
+      map_name:
+        description: "The map's name on the website (for example Chernarus or Custom Map 1)"
+        required: true
+      key:
+        description: "The website's key for the map (default: the map name in lower case, letters and digits only)"
+        required: false
+        default: ""
+      install_id:
+        description: "The website's install record id, sent back with the result"
+        required: false
+        default: ""
+      callback:
+        description: "The website's backend workflow URL that receives the result"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: install-map-pack
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PARTS: ${{ inputs.parts }}
+      MAP_NAME: ${{ inputs.map_name }}
+      MAP_KEY: ${{ inputs.key }}
+      INSTALL_ID: ${{ inputs.install_id }}
+      CALLBACK: ${{ inputs.callback }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Work out the map key
+        id: key
+        run: |
+          key="$MAP_KEY"
+          if [ -z "$key" ]; then key=$(printf '%s' "$MAP_NAME" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9'); fi
+          if ! printf '%s' "$key" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,39}$'; then
+            echo "::error::Invalid map key '$key'"; exit 1
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Check out only the folders a pack changes
+        uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /data/
+            /tools/MapPackInstaller/
+            /maps/atlas/tile-manifest.json
+            /maps/${{ steps.key.outputs.key }}/
+            /maps/atlas/tiles/${{ steps.key.outputs.key }}/
+
+      - name: Download the pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          i=0
+          for u in $PARTS; do
+            case "$u" in //*) u="https:$u" ;; esac
+            host=$(printf '%s' "$u" | sed -E 's#^https://([^/]+)/.*#\1#')
+            case "$host" in
+              *.cdn.bubble.io|*.bubble.io|*.bubbleapps.io|s3.amazonaws.com|*.s3.amazonaws.com|github.com|objects.githubusercontent.com) ;;
+              *) echo "::error::Not downloading from $host: only Bubble file storage and GitHub links are accepted"; exit 1 ;;
+            esac
+            f=$(printf '%s/pack/part.%03d' "$RUNNER_TEMP" "$i")
+            curl -fsSL --retry 4 --retry-delay 5 -o "$f" "$u"
+            echo "part $i: $(stat -c %s "$f") bytes"
+            i=$((i+1))
+          done
+          [ "$i" -gt 0 ] || { echo "::error::No pack links were given"; exit 1; }
+
+      - name: Install the pack
+        id: install
+        run: |
+          python3 -I tools/MapPackInstaller/install_map_pack.py "$RUNNER_TEMP"/pack/part.* \
+            --repo . --key "${{ steps.key.outputs.key }}" --map-name "$MAP_NAME" \
+            --result "$RUNNER_TEMP/result.json"
+
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data maps
+          if git diff --cached --quiet; then
+            echo "No changes: this pack is already installed."
+          else
+            git commit -q -m "Install map pack: $MAP_NAME (${{ steps.key.outputs.key }})" \
+              -m "Uploaded on the website (install $INSTALL_ID)."
+            for n in 1 2 3 4; do
+              git push origin HEAD:main && break
+              sleep $((n*5)); git pull -q --rebase origin main
+            done
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Republish GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$REPO" --ref main || echo "::warning::Couldn't start the Pages workflow"
+
+      - name: Tell the website
+        if: always() && env.CALLBACK != ''
+        env:
+          TOKEN: ${{ secrets.BUBBLE_API_TOKEN }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          KEY: ${{ steps.key.outputs.key }}
+          OUTCOME: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$CALLBACK" in
+            https://*.bubbleapps.io/*|https://*/api/1.1/wf/*) ;;
+            *) echo "::error::Callback must be the website's api/1.1/wf URL"; exit 1 ;;
+          esac
+          python3 -I - "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/callback.json" <<'PY'
+          import json, os, sys
+          try:
+              r = json.load(open(sys.argv[1], encoding="utf-8"))
+          except Exception:
+              r = {"ok": False, "error": "The install step didn't finish. See the GitHub run for details."}
+          sha, key, repo = os.environ.get("SHA", ""), os.environ.get("KEY", ""), os.environ["REPO"]
+          ok = bool(r.get("ok")) and os.environ.get("OUTCOME") == "success" and bool(sha)
+          cdn = f"https://cdn.jsdelivr.net/gh/{repo}@{sha}/" if sha else ""
+          p = r.get("paths") or {}
+          url = lambda k: (cdn + p[k]) if (ok and p.get(k)) else ""
+          c = r.get("counts") or {}
+          summary = ", ".join(f"{v} {k}" for k, v in (
+              ("buildings", c.get("buildings")), ("km of road", c.get("roadKm")),
+              ("trees", c.get("trees")), ("place names", c.get("labels"))) if v)
+          body = {
+              "install_id": os.environ.get("INSTALL_ID", ""),
+              "status": "installed" if ok else "failed",
+              "message": (f"Installed {r.get('packMapName')} as {r.get('mapName')}: {summary}." if ok
+                          else (r.get("error") or "The install failed. See the GitHub run for details.")),
+              "map": os.environ.get("MAP_NAME", ""),
+              "key": key,
+              "commit": sha if ok else "",
+              "run_url": os.environ.get("RUN_URL", ""),
+              "size": r.get("worldSizeMetres") or 0,
+              "min_height": r.get("minHeight") if r.get("minHeight") is not None else 0,
+              "max_height": r.get("maxHeight") if r.get("maxHeight") is not None else 0,
+              "terrain_url": url("terrainTemplate"),
+              "hillshade_url": url("hillshadeTemplate"),
+              "settings_url": url("tileSettings"),
+              "buildings_url": url("buildings"),
+              "roads_url": url("roads"),
+              "tile_base": (cdn + "maps/atlas/") if (ok and p.get("tiles")) else "",
+              "place_names": json.dumps(r["placeNames"], ensure_ascii=False, separators=(",", ":"))
+                             if ok and r.get("placeNames") else "",
+          }
+          print(json.dumps(body, ensure_ascii=False))
+          PY
+          curl -fsS --retry 3 -X POST "$CALLBACK" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data-binary @"$RUNNER_TEMP/callback.json"
