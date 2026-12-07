@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Install a Patch Atlas map pack (PatchAtlas-<id>-pack.zip) into this repository.
+
+The website's map reads each map's files by the map's short key (the "Tile key" of its
+Map base layer in Bubble, for example chernarus, livonia or custommap1), while a pack
+names its files by the DayZ world name (chernarusplus, enoch, deerisle). This script
+copies a pack into the repo under the key the website uses, updates the indexes and
+writes a summary the website uses to set up the map's layer.
+
+    python install_map_pack.py PACK.zip --key chernarus --map-name Chernarus \
+        [--repo .] [--result result.json] [--dry-run]
+
+A pack that is split into parts (PACK.zip.001, .002 ...) can be given as several
+arguments: they are joined in the order given.
+
+What goes where (<id> = the pack's mapId, <key> = --key):
+
+    data/buildings/<id>_buildings.json      -> same path; index.json entry for the map replaced
+    data/roads/<id>_smooth.json             -> data/roads/<key>_smooth.json
+    data/roads/<id>_footpaths_smooth.json   -> data/roads/<key>_footpaths_smooth.json
+    data/trees/<id>_trees.json, _bushes     -> data/trees/<key>_trees.json, <key>_bushes.json
+    data/trees/<id>/...                     -> data/trees/<key>/...
+    data/labels/<id>_labels.json            -> data/labels/<key>_labels.json
+    data/objects/<id>_objects.json.gz       -> data/objects/<key>_objects.json.gz
+    maps/<id>/...                           -> maps/<key>/...   (elevation tiles, heightmap)
+    maps/atlas/tiles/<id>/...               -> maps/atlas/tiles/<key>/...  (only with --tiles packs)
+    maps/atlas/tile-manifest-<id>.json      -> merged into maps/atlas/tile-manifest.json as <key>
+
+Nothing outside data/ and maps/ is ever written, and every path in the zip is checked.
+Standard library only, so it runs on a plain GitHub Actions runner.
+"""
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import zipfile
+
+SCHEMA = "PatchAtlasMapPack/1"
+KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+MAX_UNPACKED = 4 * 1024 ** 3  # refuse zip bombs: 4 GB unpacked at most
+
+
+class PackError(Exception):
+    pass
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def site_key(name):
+    """The key the website derives from a map's display name (lower case, letters and digits)."""
+    return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
+
+
+def open_zip(paths):
+    if len(paths) == 1:
+        return zipfile.ZipFile(paths[0])
+    buf = io.BytesIO()
+    for p in paths:
+        with open(p, "rb") as f:
+            shutil.copyfileobj(f, buf)
+    buf.seek(0)
+    return zipfile.ZipFile(buf)
+
+
+def safe_members(zf):
+    total = 0
+    out = []
+    for info in zf.infolist():
+        name = info.filename.replace("\\", "/")
+        if info.is_dir():
+            continue
+        if name.startswith("/") or re.match(r"^[A-Za-z]:", name) or ".." in name.split("/"):
+            raise PackError(f"Unsafe path in the zip: {info.filename}")
+        total += info.file_size
+        if total > MAX_UNPACKED:
+            raise PackError("The pack unpacks to more than 4 GB, which is too big to install.")
+        out.append((name, info))
+    return out
+
+
+def strip_common_root(members):
+    """Packs zipped from Explorer often have one top folder; find pack.json wherever it is."""
+    roots = [n[: -len("pack.json")] for n, _ in members if n == "pack.json" or n.endswith("/pack.json")]
+    if not roots:
+        raise PackError("This zip has no pack.json, so it isn't a Patch Atlas map pack.")
+    root = min(roots, key=len)
+    return root, [(n[len(root):], i) for n, i in members if n.startswith(root)]
+
+
+def rename_path(rel, pid, key):
+    """Map a pack path to its repo path, or None to skip it."""
+    p = rel
+    if p in ("pack.json", "report.txt"):
+        return None
+    if p.startswith("data/buildings/"):
+        return p if p.endswith(".json") else None
+    for folder in ("data/roads/", "data/trees/", "data/labels/", "data/objects/"):
+        if p.startswith(folder):
+            rest = p[len(folder):]
+            if rest.startswith(pid + "/"):
+                return folder + key + "/" + rest[len(pid) + 1:]
+            if rest.startswith(pid + "_"):
+                return folder + key + "_" + rest[len(pid) + 1:]
+            return None
+    if p.startswith(f"maps/{pid}/"):
+        rest = p[len(f"maps/{pid}/"):]
+        if rest == f"elevation/{pid}_height16.png":
+            rest = f"elevation/{key}_height16.png"
+        return f"maps/{key}/" + rest
+    if p.startswith(f"maps/atlas/tiles/{pid}/"):
+        return f"maps/atlas/tiles/{key}/" + p[len(f"maps/atlas/tiles/{pid}/"):]
+    if p == f"maps/atlas/tile-manifest-{pid}.json":
+        return None  # merged separately
+    return None
+
+
+def write_json(path, data, compact=True):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        if compact:
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+
+
+def place_names_json(labels, key, map_name, world, size):
+    """Convert data/labels/<id>_labels.json to the Place names JSON format the website parses."""
+    prio = {"major": 1, "minor": 2, "village": 3, "local": 4}
+    places = []
+    for lb in (labels or {}).get("labels", []):
+        try:
+            x, z = float(lb["x"]), float(lb["z"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        name = str(lb.get("name") or "").strip()
+        if not name:
+            continue
+        tier = str(lb.get("tier") or "local").lower()
+        places.append({"x": round(x, 2), "z": round(z, 2), "name": name,
+                       "type": lb.get("type") or "", "tier": tier, "priority": prio.get(tier, 4)})
+    return {
+        "coordinateSystem": "DayZ world metres; X increases east; Z increases north; origin at southwest; "
+                            "map extents are square",
+        "maps": {key: {"name": map_name, "worldId": world, "size": size, "places": places}},
+    }
+
+
+def install(zip_paths, repo, key, map_name, dry_run=False):
+    if not KEY_RE.match(key):
+        raise PackError(f"Map key '{key}' must be lower-case letters, digits, - or _.")
+    repo = os.path.abspath(repo)
+    if not os.path.isdir(os.path.join(repo, "data")) or not os.path.isdir(os.path.join(repo, "maps")):
+        raise PackError(f"{repo} doesn't look like the Patch Atlas repo (no data/ and maps/ folders).")
+
+    with open_zip(zip_paths) as zf:
+        root, members = strip_common_root(safe_members(zf))
+        by_name = dict(members)
+        pack = json.loads(zf.read(by_name["pack.json"]).decode("utf-8-sig"))
+        if pack.get("schema") != SCHEMA:
+            raise PackError(f"pack.json schema is '{pack.get('schema')}', expected '{SCHEMA}'.")
+        pid = str(pack.get("mapId") or "").strip()
+        if not KEY_RE.match(pid):
+            raise PackError(f"pack.json has an invalid mapId '{pid}'.")
+        size = pack.get("worldSizeMetres")
+        if not isinstance(size, (int, float)) or not (256 <= size <= 100000):
+            raise PackError(f"pack.json has an invalid worldSizeMetres '{size}'.")
+        map_name = map_name or pack.get("mapName") or pid
+
+        # buildings keep the pack's world name (as the official maps do), unless another map
+        # on the site already uses that file: then they're named by the site key instead
+        bid = pid
+        idx_path = os.path.join(repo, "data", "buildings", "index.json")
+        idx = None
+        if os.path.exists(idx_path):
+            with open(idx_path, encoding="utf-8") as f:
+                idx = json.load(f)
+            for m in idx.get("maps", []):
+                if m.get("file") == f"{pid}_buildings.json" and site_key(m.get("mapName")) != site_key(map_name):
+                    bid = key
+        plan = []
+        for rel, info in members:
+            dst = rename_path(rel, pid, key)
+            if dst and dst == f"data/buildings/{pid}_buildings.json":
+                dst = f"data/buildings/{bid}_buildings.json"
+            if dst:
+                plan.append((rel, dst, info))
+        if not any(d.startswith("data/buildings/") for _, d, _ in plan) and \
+                not any(d.startswith(f"maps/{key}/elevation/") for _, d, _ in plan):
+            raise PackError("The pack has neither buildings nor terrain, so there is nothing to install.")
+        log(f"Pack '{pack.get('mapName')}' ({pid}), {size} m, root '{root or '/'}': "
+            f"{len(plan)} files -> key '{key}' ({map_name})")
+
+        if not dry_run:
+            # a re-install replaces the map's old folders, so no stale tiles stay behind
+            for d in (f"maps/{key}/elevation", f"data/trees/{key}"):
+                full = os.path.join(repo, d)
+                if any(dst.startswith(d + "/") for _, dst, _ in plan) and os.path.isdir(full):
+                    shutil.rmtree(full)
+            if any(dst.startswith(f"maps/atlas/tiles/{key}/") for _, dst, _ in plan):
+                full = os.path.join(repo, "maps", "atlas", "tiles", key)
+                if os.path.isdir(full):
+                    shutil.rmtree(full)
+            for rel, dst, info in plan:
+                full = os.path.join(repo, *dst.split("/"))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with zf.open(info) as src, open(full, "wb") as out:
+                    shutil.copyfileobj(src, out)
+
+        labels = None
+        lab_rel = f"data/labels/{pid}_labels.json"
+        if lab_rel in by_name:
+            labels = json.loads(zf.read(by_name[lab_rel]).decode("utf-8-sig"))
+
+        manifest_entry = None
+        man_rel = f"maps/atlas/tile-manifest-{pid}.json"
+        if man_rel in by_name:
+            m = json.loads(zf.read(by_name[man_rel]).decode("utf-8-sig"))
+            entry = (m.get("maps") or m).get(pid) if isinstance(m, dict) else None
+            if entry:
+                entry = json.loads(json.dumps(entry).replace(f"tiles/{pid}/", f"tiles/{key}/"))
+                entry["name"] = map_name
+                manifest_entry = entry
+
+    files = pack.get("files") or {}
+    counts = pack.get("counts") or {}
+    terrain = pack.get("terrain") or {}
+    has_bld = f"data/buildings/{bid}_buildings.json" in {d for _, d, _ in plan}
+    has_ter = any(d.startswith(f"maps/{key}/elevation/terrain/") for _, d, _ in plan)
+    has_hs = any(d.startswith(f"maps/{key}/elevation/hillshade/") for _, d, _ in plan)
+    has_roads = f"data/roads/{key}_smooth.json" in {d for _, d, _ in plan}
+
+    if not dry_run:
+        if has_bld and idx is not None:
+            keep = []
+            for m in idx.get("maps", []):
+                same = site_key(m.get("mapName")) == site_key(map_name) or m.get("file") == f"{bid}_buildings.json"
+                if same and m.get("file") != f"{bid}_buildings.json":
+                    log(f"index.json: {map_name} now uses {bid}_buildings.json instead of {m.get('file')}")
+                if not same:
+                    keep.append(m)
+            keep.append({"mapId": bid, "mapName": map_name, "worldSizeMetres": size,
+                         "count": counts.get("buildings", 0), "file": f"{bid}_buildings.json"})
+            idx["maps"] = keep
+            write_json(idx_path, idx, compact=False)
+        if manifest_entry:
+            man_path = os.path.join(repo, "maps", "atlas", "tile-manifest.json")
+            with open(man_path, encoding="utf-8") as f:
+                man = json.load(f)
+            man.setdefault("maps", {})[key] = manifest_entry
+            write_json(man_path, man, compact=False)
+
+    result = {
+        "ok": True,
+        "packMapId": pid,
+        "packMapName": pack.get("mapName"),
+        "key": key,
+        "mapName": map_name,
+        "world": pack.get("world"),
+        "worldSizeMetres": size,
+        "minHeight": terrain.get("minHeight"),
+        "maxHeight": terrain.get("maxHeight"),
+        "terrainMaxZoom": terrain.get("maxzoom"),
+        "counts": counts,
+        "paths": {
+            "buildings": f"data/buildings/{bid}_buildings.json" if has_bld else "",
+            "roads": f"data/roads/{key}_smooth.json" if has_roads else "",
+            "footpaths": f"data/roads/{key}_footpaths_smooth.json" if files.get("footpaths") else "",
+            "terrainTemplate": f"maps/{key}/elevation/terrain/{{z}}/{{x}}/{{y}}.png" if has_ter else "",
+            "hillshadeTemplate": f"maps/{key}/elevation/hillshade/{{z}}/{{x}}/{{y}}.png" if has_hs else "",
+            "tileSettings": f"maps/{key}/elevation/tile-settings.json" if has_ter else "",
+            "tiles": f"maps/atlas/tiles/{key}/" if manifest_entry else "",
+        },
+        "placeNames": place_names_json(labels, key, map_name, pack.get("world"), size) if labels else None,
+        "files": len(plan),
+    }
+    return result
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("zip", nargs="+", help="the pack zip, or its parts in order")
+    ap.add_argument("--key", help="the website's key for the map (default: from --map-name, else the pack's mapId)")
+    ap.add_argument("--map-name", help="display name of the map on the website (default: the pack's mapName)")
+    ap.add_argument("--repo", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    ap.add_argument("--result", help="write the summary JSON here")
+    ap.add_argument("--dry-run", action="store_true", help="check the pack and list what would change")
+    a = ap.parse_args()
+    try:
+        key = a.key or site_key(a.map_name)
+        if not key:
+            with open_zip(a.zip) as zf:
+                _, members = strip_common_root(safe_members(zf))
+                key = json.loads(zf.read(dict(members)["pack.json"]))["mapId"]
+        res = install(a.zip, a.repo, key.lower(), a.map_name, a.dry_run)
+    except (PackError, zipfile.BadZipFile, json.JSONDecodeError, OSError) as e:
+        res = {"ok": False, "error": str(e) if not isinstance(e, zipfile.BadZipFile) else
+               "The file isn't a valid zip (or a part is missing)."}
+        log("ERROR: " + res["error"])
+    if a.result:
+        write_json(os.path.abspath(a.result), res, compact=False)
+    sys.exit(0 if res["ok"] else 1)
+
+
+if __name__ == "__main__":
+    main()
