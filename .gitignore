@@ -1,2 +1,17 @@
 # trial pictures from Batch_Decals_Test.bat: only for checking, never uploaded
 assets/model-images-studio/_decal_test/
+assets/model-images-photo/_decal_test/
+assets/model-images-cutout/_decal_test/
+
+# Overnight capture: machine-specific DayZ profiles, logs, crash dumps and locks
+Patch-Atlas-Overnight-Two-PC/Results-PC*/profile/
+Patch-Atlas-Overnight-Two-PC/worker.lock
+STOP.txt
+*.RPT
+*.mdmp
+
+# Local Python and OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
