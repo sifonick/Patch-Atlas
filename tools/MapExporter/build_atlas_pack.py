@@ -47,6 +47,8 @@ except ImportError:
     sys.exit("This tool needs numpy and Pillow. Install them with:\n    py -3 -m pip install numpy pillow")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from road_joins import join_ends  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
 # --------------------------------------------------------------------------- rules
@@ -740,6 +742,11 @@ def build_roads(exp, rules, road_objs, buildings, report):
         else:
             roads.append(pts)
             road_cls.append(cls_names[main])
+    # Traced pieces end on different pixels of a junction, and the surface raster
+    # has short breaks (bridges, culverts, buildings): join those ends up.
+    joined, moved, bridged, carried = join_ends([roads, foot])
+    report.append(f"Road ends joined: {joined} at junctions, {moved} onto other lines, "
+                  f"{bridged} across short breaks, {carried} carried on to the line they point at.")
     report.append(f"Roads traced: {len(roads)} road paths ({sum(path_length(p) for p in roads)/1000:.1f} km), "
                   f"{len(foot)} footpaths ({sum(path_length(p) for p in foot)/1000:.1f} km).")
     return roads, road_cls, foot
