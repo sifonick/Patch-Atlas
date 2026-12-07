@@ -329,7 +329,7 @@ body.inspecting{--inspector-width:min(43vw,600px);padding-inline-end:var(--inspe
 {
 // Where the data and images live. Served from inside the repo (tools/object-search/)
 // it uses relative paths; anywhere else (e.g. a Patch Atlas page) it reads from GitHub.
-const RAW = 'https://raw.githubusercontent.com/sifonick/DayZ-Mod-Teamhub/main/';
+const RAW = 'https://raw.githubusercontent.com/sifonick/Patch-Atlas/main/';
 const inRepo = /\/tools\/object-search\/(index\.html)?$/.test(location.pathname);
 const DATA_BASE = window.OBJECT_FINDER_DATA || (inRepo ? './' : RAW + 'tools/object-search/');
 const IMG_BASE = window.OBJECT_FINDER_IMAGES || (inRepo ? '../../' : RAW);

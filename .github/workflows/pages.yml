@@ -1,5 +1,5 @@
 # Publishes only the folders the website loads through GitHub Pages
-# (https://sifonick.github.io/DayZ-Mod-Teamhub/...): the per-map tiles in maps/<map>/
+# (https://sifonick.github.io/Patch-Atlas/...): the per-map tiles in maps/<map>/
 # and data/. Everything else in the repo (model images, maps/atlas, capture results,
 # tools) is served from raw.githubusercontent.com or jsDelivr, or not used by the site,
 # so it stays out of the Pages upload. The whole repo is ~5 GB and 190,000 files, which
