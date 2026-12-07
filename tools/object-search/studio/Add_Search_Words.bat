@@ -23,7 +23,7 @@ title Object Finder - extra search words
 setlocal
 cd /d "%~dp0..\..\.."
 if not exist "tools\object-search\describe_images.py" (
-  echo This file must stay in tools\object-search\studio inside the DayZ-Mod-Teamhub folder.
+  echo This file must stay in tools\object-search\studio inside the Patch Atlas repo folder.
   pause & exit /b 1
 )
 

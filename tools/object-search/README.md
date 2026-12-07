@@ -58,7 +58,7 @@ Water, Characters, Weapons, Gear and Effects are skipped by default, because the
 
 ## Putting it on Patch Atlas
 
-When `index.html` is hosted outside the repo, it reads all its data and images from `raw.githubusercontent.com/sifonick/DayZ-Mod-Teamhub/main/`. To point it at other locations, set these before the script runs:
+When `index.html` is hosted outside the repo, it reads all its data and images from `raw.githubusercontent.com/sifonick/Patch-Atlas/main/`. To point it at other locations, set these before the script runs:
 
 ```html
 <script>window.OBJECT_FINDER_DATA = 'https://…/object-search/'; window.OBJECT_FINDER_IMAGES = 'https://…/';</script>

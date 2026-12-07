@@ -40,7 +40,7 @@ Settings, the list of sent files and the log are in `%APPDATA%\Patch Atlas DZE S
 Untick "Sync automatically" and Save to stop the background sync.
 
 Get the .exe from the `dze-sync` release on GitHub
-(https://github.com/sifonick/DayZ-Mod-Teamhub/releases/download/dze-sync/PatchAtlasDzeSync.exe), or build
+(https://github.com/sifonick/Patch-Atlas/releases/download/dze-sync/PatchAtlasDzeSync.exe), or build
 it yourself with `Build-Exe.cmd`.
 
 ### Releasing a new version (updates and Discord)
