@@ -63,6 +63,7 @@ protected and shut down when the export finishes.
    | `-ServerFolder` | auto | folder containing `DayZServer_x64.exe` |
    | `-OutputFolder` | `Exports` | where results go |
    | `-NoBuild` | | export only, skip the pack builder |
+   | `-Tiles` | | also build the raster tiles (`--tiles` works too); without it the pack has no base map |
 
    The console shows progress. A 16 km map takes a few hours, mostly the surface pass.
    It is safe to stop: run it again and it continues from the last finished pass

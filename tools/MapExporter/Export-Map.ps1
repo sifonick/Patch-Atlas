@@ -9,8 +9,10 @@ Patch Atlas pack with build_atlas_pack.py.
 Examples
   .\Export-Map.ps1 -World deerisle -Mods "@CF;@DeerIsle"
   .\Export-Map.ps1 -World chernarusplus
+  .\Export-Map.ps1 -World chernarusplus -Tiles      (also builds the raster tiles; --tiles works too)
   .\Export-Map.ps1 -World namalsk -Mods "@CF;D:\Mods\@Namalsk Island;D:\Mods\@Namalsk Survival" -HeightSpacing 2
 #>
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$World,
     [string]$Mods = '',
@@ -21,9 +23,31 @@ param(
     [int]$HeightSpacing = 4,
     [int]$CoarseSpacing = 4,
     [int]$Port = 2462,
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    [switch]$Tiles,
+    # anything else on the command line, such as the pack builder's --tiles spelling
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 $ErrorActionPreference = 'Stop'
+
+# Accept the pack builder's --option spellings, and say so if an option isn't recognised
+# (before this, unknown options were silently ignored, so --tiles built a pack without tiles).
+$unknown = @()
+foreach ($a in @($Rest)) {
+    if (!$a) { continue }
+    switch -Regex ($a) {
+        '^(--?|/)tiles$'    { $Tiles = $true; continue }
+        '^(--?|/)no-?build$' { $NoBuild = $true; continue }
+        default             { $unknown += $a }
+    }
+}
+if ($unknown.Count) {
+    Write-Warning ("Not recognised, so ignored: " + ($unknown -join ' '))
+    Write-Host 'Options: -World <name> -Mods "<@A;@B>" -ServerFolder <dir> -OutputFolder <dir> -MapId <id> -MapName "<name>"'
+    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -NoBuild'
+    $answer = Read-Host 'Press Enter to carry on without them, or type N to stop'
+    if ($answer -match '^\s*n') { exit 1 }
+}
 
 function Find-Server {
     $candidates = @(
@@ -146,4 +170,5 @@ $builder = Join-Path $PSScriptRoot 'build_atlas_pack.py'
 $buildArgs = $pyArgs + @($builder, $final)
 if ($MapId) { $buildArgs += @('--map-id', $MapId) }
 if ($MapName) { $buildArgs += @('--map-name', $MapName) }
+if ($Tiles) { $buildArgs += '--tiles'; Write-Host 'Building the pack with raster tiles (--tiles): this takes longer.' }
 & $python.Source @buildArgs
