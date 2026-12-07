@@ -129,6 +129,25 @@ def write_json(path, data, compact=True):
             f.write("\n")
 
 
+def relabel_data_file(path, key, map_name, pack_id):
+    """Point a copied data file at its site map. The website checks a buildings file's mapId
+    against the map it is showing, so a pack installed under another name (Chernarus as
+    Custom Map 1) must say so, or its buildings are refused as being for another map."""
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        return
+    changed = False
+    for field, value in (("mapId", key), ("mapName", map_name), ("map", map_name)):
+        if field in data and data[field] != value:
+            data.setdefault("sourceMapId", pack_id)
+            data[field] = value
+            changed = True
+    if changed:
+        write_json(path, data, compact=not text.lstrip().startswith("{\n"))
+
+
 def place_names_json(labels, key, map_name, world, size):
     """Convert data/labels/<id>_labels.json to the Place names JSON format the website parses."""
     prio = {"major": 1, "minor": 2, "village": 3, "local": 4}
@@ -236,6 +255,10 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
     has_roads = f"data/roads/{key}_smooth.json" in {d for _, d, _ in plan}
 
     if not dry_run:
+        for _, dst, _ in plan:
+            if dst in (f"data/buildings/{bid}_buildings.json", f"data/labels/{key}_labels.json",
+                       f"data/roads/{key}_smooth.json", f"data/roads/{key}_footpaths_smooth.json"):
+                relabel_data_file(os.path.join(repo, *dst.split("/")), key, map_name, pid)
         if has_bld and idx is not None:
             keep = []
             for m in idx.get("maps", []):
@@ -244,7 +267,7 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                     log(f"index.json: {map_name} now uses {bid}_buildings.json instead of {m.get('file')}")
                 if not same:
                     keep.append(m)
-            keep.append({"mapId": bid, "mapName": map_name, "worldSizeMetres": size,
+            keep.append({"mapId": key, "mapName": map_name, "worldSizeMetres": size,
                          "count": counts.get("buildings", 0), "file": f"{bid}_buildings.json"})
             idx["maps"] = keep
             write_json(idx_path, idx, compact=False)

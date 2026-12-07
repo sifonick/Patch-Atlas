@@ -54,16 +54,22 @@ jobs:
       INSTALL_ID: ${{ inputs.install_id }}
       CALLBACK: ${{ inputs.callback }}
       REPO: ${{ github.repository }}
+      TOKEN: ${{ secrets.BUBBLE_API_TOKEN }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Work out the map key
         id: key
         run: |
+          echo MP-01 > "$RUNNER_TEMP/stage"
           key="$MAP_KEY"
           if [ -z "$key" ]; then key=$(printf '%s' "$MAP_NAME" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9'); fi
           if ! printf '%s' "$key" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,63}$'; then
             echo "::error::Invalid map key '$key'"; exit 1
           fi
           echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Note the checkout stage
+        run: echo MP-02 > "$RUNNER_TEMP/stage"
 
       - name: Check out only the folders a pack changes
         uses: actions/checkout@v4
@@ -79,9 +85,13 @@ jobs:
 
       - name: Download the pack
         run: |
+          report=tools/MapPackInstaller/report_progress.sh
+          bash $report MP-03 5 "GitHub has started the install."
           mkdir -p "$RUNNER_TEMP/pack"
+          set -- $PARTS; total=$#
           i=0
           for u in $PARTS; do
+            bash $report MP-03 $((10 + 35*i/total)) "Downloading the pack: part $((i+1)) of $total."
             case "$u" in //*) u="https:$u" ;; esac
             host=$(printf '%s' "$u" | sed -E 's#^https://([^/]+)/.*#\1#')
             case "$host" in
@@ -98,6 +108,7 @@ jobs:
       - name: Install the pack
         id: install
         run: |
+          bash tools/MapPackInstaller/report_progress.sh MP-04 50 "Checking the pack and copying the map files."
           python3 -I tools/MapPackInstaller/install_map_pack.py "$RUNNER_TEMP"/pack/part.* \
             --repo . --key "${{ steps.key.outputs.key }}" --map-name "$MAP_NAME" \
             --result "$RUNNER_TEMP/result.json"
@@ -105,6 +116,7 @@ jobs:
       - name: Commit and push
         id: commit
         run: |
+          bash tools/MapPackInstaller/report_progress.sh MP-05 75 "Saving the map files to GitHub."
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data maps
@@ -123,27 +135,44 @@ jobs:
       - name: Republish GitHub Pages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --repo "$REPO" --ref main || echo "::warning::Couldn't start the Pages workflow"
+        run: |
+          bash tools/MapPackInstaller/report_progress.sh MP-06 92 "Publishing the map files."
+          gh workflow run pages.yml --repo "$REPO" --ref main || echo "::warning::Couldn't start the Pages workflow"
 
       - name: Tell the website
         if: always() && env.CALLBACK != ''
         env:
-          TOKEN: ${{ secrets.BUBBLE_API_TOKEN }}
           SHA: ${{ steps.commit.outputs.sha }}
           KEY: ${{ steps.key.outputs.key }}
           OUTCOME: ${{ job.status }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$CALLBACK" in
             https://*.bubbleapps.io/*|https://*/api/1.1/wf/*) ;;
             *) echo "::error::Callback must be the website's api/1.1/wf URL"; exit 1 ;;
           esac
-          python3 -I - "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/callback.json" <<'PY'
+          python3 -I - "$RUNNER_TEMP/result.json" "$RUNNER_TEMP/stage" > "$RUNNER_TEMP/callback.json" <<'PY'
           import json, os, sys
           try:
               r = json.load(open(sys.argv[1], encoding="utf-8"))
           except Exception:
-              r = {"ok": False, "error": "The install step didn't finish. See the GitHub run for details."}
+              r = {"ok": False, "error": ""}
+          try:
+              stage = open(sys.argv[2], encoding="utf-8").read().strip()
+          except Exception:
+              stage = "MP-01"
+          # Error codes, by the stage the install had reached (also listed in the README).
+          stages = {
+              "MP-01": "the map name or key isn't valid",
+              "MP-02": "GitHub couldn't check out the repository",
+              "MP-03": "the pack couldn't be downloaded from the website",
+              "MP-04": "the pack isn't a valid map pack, or couldn't be unpacked",
+              "MP-05": "the map files couldn't be saved to GitHub",
+              "MP-06": "the map files couldn't be published",
+          }
+          if os.environ.get("OUTCOME") == "cancelled":
+              stage, why = "MP-07", "the install was cancelled or ran out of time on GitHub"
+          else:
+              why = stages.get(stage, "the install stopped")
           sha, key, repo = os.environ.get("SHA", ""), os.environ.get("KEY", ""), os.environ["REPO"]
           ok = bool(r.get("ok")) and os.environ.get("OUTCOME") == "success" and bool(sha)
           cdn = f"https://cdn.jsdelivr.net/gh/{repo}@{sha}/" if sha else ""
@@ -157,7 +186,8 @@ jobs:
               "install_id": os.environ.get("INSTALL_ID", ""),
               "status": "installed" if ok else "failed",
               "message": (f"Installed {r.get('packMapName')} as {r.get('mapName')}: {summary}." if ok
-                          else (r.get("error") or "The install failed. See the GitHub run for details.")),
+                          else f"Error {stage}: {why}." + (f" {r['error']}" if r.get("error") else "")
+                               + " Details are in the GitHub run."),
               "map": os.environ.get("MAP_NAME", ""),
               "key": key,
               "commit": sha if ok else "",
