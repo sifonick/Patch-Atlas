@@ -1,2 +1,23 @@
 # trial pictures from Batch_Decals_Test.bat: only for checking, never uploaded
 assets/model-images-studio/_decal_test/
+assets/model-images-photo/_decal_test/
+assets/model-images-cutout/_decal_test/
+
+# Python and build leftovers
+__pycache__/
+*.pyc
+tools/dze-sync/dist/
+tools/dze-sync/build/
+
+# Overnight capture: per-PC state and DayZ profile logs (contain the local Windows user name)
+Patch-Atlas-Overnight-Two-PC/worker.lock
+Patch-Atlas-Overnight-Two-PC/device-role.txt
+Patch-Atlas-Overnight-Two-PC/STOP.txt
+Patch-Atlas-Overnight-Two-PC/Results-*/profile/
+
+# OS clutter
+Thumbs.db
+.DS_Store
+
+# Office lock files
+~$*

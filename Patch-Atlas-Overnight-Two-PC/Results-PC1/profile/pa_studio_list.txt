@@ -1,6 +1,0 @@
-0|StaticObj_Wreck_Train_742_Red_DE
-1|StaticObj_Wreck_Train_Wagon_Flat_DE
-2|StaticObj_Wreck_Train_Wagon_Tanker_DE
-3|StaticObj_Wreck_Ural
-4|Wreck_Mi8
-5|Wreck_SantasSleigh
