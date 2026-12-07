@@ -1,6 +1,6 @@
 """Build catalogue.json for the Patch Atlas object search.
 
-Run from the root of the DayZ-Mod-Teamhub repo:
+Run from the root of the Patch-Atlas repo:
     python tools/object-search/build_catalogue.py
 
 No extra packages needed. Re-run it whenever you add or rename images,
@@ -533,7 +533,7 @@ def main():
             used.setdefault(it["category"], set()).add(sub)
     out = {
         "version": 2,
-        "imageBase": "https://raw.githubusercontent.com/sifonick/DayZ-Mod-Teamhub/main/",
+        "imageBase": "https://raw.githubusercontent.com/sifonick/Patch-Atlas/main/",
         "count": len(items),
         # sub-categories in the order to show them, only those that have objects
         "subcats": {cat: [label for label, _ in groups if label in used.get(cat, ())]

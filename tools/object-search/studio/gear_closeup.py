@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(r"C:\Github Projects\DayZ Map Tile Project")
+ROOT = Path(r"C:\Github Projects\Patch Atlas")
 DAYZ = Path(r"C:\Program Files (x86)\Steam\steamapps\common\DayZ")
 MOD = DAYZ / "@PatchAtlas_Studio"
 STUDIO = ROOT / "tools/object-search/studio"
