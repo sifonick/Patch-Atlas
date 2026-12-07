@@ -1,4 +1,0 @@
-dz\structures\signs\directional\sign_53b.p3d
-dz\structures\signs\tourist\trailsign_34_belaya_polana.p3d
-StaticObj_Misc_Range_Pistol
-StaticObj_Wall_FenForest_5_D

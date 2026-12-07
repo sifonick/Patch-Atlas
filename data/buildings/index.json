@@ -28,6 +28,13 @@
       "worldSizeMetres": 15360,
       "count": 5753,
       "file": "sakhal_buildings.json"
+    },
+    {
+      "mapId": "custommap1",
+      "mapName": "Custom Map 1",
+      "worldSizeMetres": 15360,
+      "count": 9292,
+      "file": "custommap1_buildings.json"
     }
   ]
 }
