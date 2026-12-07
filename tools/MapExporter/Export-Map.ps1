@@ -1,0 +1,149 @@
+<#
+Patch Atlas Map Exporter - launcher
+
+Starts a private local DayZ Dedicated Server on the chosen terrain with the
+map's mods loaded, runs the in-game sampler (mission-template.c) and copies the
+raw export to the output folder. Then, if Python is available, builds the
+Patch Atlas pack with build_atlas_pack.py.
+
+Examples
+  .\Export-Map.ps1 -World deerisle -Mods "@CF;@DeerIsle"
+  .\Export-Map.ps1 -World chernarusplus
+  .\Export-Map.ps1 -World namalsk -Mods "@CF;D:\Mods\@Namalsk Island;D:\Mods\@Namalsk Survival" -HeightSpacing 2
+#>
+param(
+    [string]$World,
+    [string]$Mods = '',
+    [string]$ServerFolder,
+    [string]$OutputFolder = (Join-Path $PSScriptRoot 'Exports'),
+    [string]$MapId,
+    [string]$MapName,
+    [int]$HeightSpacing = 4,
+    [int]$CoarseSpacing = 4,
+    [int]$Port = 2462,
+    [switch]$NoBuild
+)
+$ErrorActionPreference = 'Stop'
+
+function Find-Server {
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\common\DayZServer'),
+        (Join-Path $env:ProgramFiles 'Steam\steamapps\common\DayZServer')
+    )
+    $vdf = Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\libraryfolders.vdf'
+    if (Test-Path $vdf) {
+        foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) {
+            $candidates += (Join-Path ($m.Groups[1].Value -replace '\\\\','\') 'steamapps\common\DayZServer')
+        }
+    }
+    foreach ($c in $candidates) { if ($c -and (Test-Path (Join-Path $c 'DayZServer_x64.exe'))) { return $c } }
+    return (Read-Host 'Enter the folder containing DayZServer_x64.exe (install "DayZ Server" from Steam > Library > Tools)').Trim('"')
+}
+
+if (!$ServerFolder) { $ServerFolder = Find-Server }
+$server = (Resolve-Path -LiteralPath $ServerFolder).Path
+$exe = Join-Path $server 'DayZServer_x64.exe'
+if (!(Test-Path -LiteralPath $exe)) { throw "DayZServer_x64.exe not found in $server" }
+
+if (!$World) {
+    Write-Host ''
+    Write-Host 'World name = the part after the dot in the map''s mission folder name.'
+    Write-Host '  dayzOffline.chernarusplus -> chernarusplus     dayzOffline.enoch -> enoch'
+    Write-Host '  empty.deerisle            -> deerisle          regular.namalsk   -> namalsk'
+    $World = (Read-Host 'World name').Trim()
+    if (!$Mods) { $Mods = (Read-Host 'Mods to load, separated by ; (blank for an official map). Example: @CF;@DeerIsle').Trim() }
+}
+$World = $World.ToLower()
+if ($World -notmatch '^[a-z0-9_\-]+$') { throw "World name '$World' should only contain letters, digits, - and _" }
+if ($HeightSpacing -lt 1 -or $CoarseSpacing -lt 1 -or (32 % $CoarseSpacing) -ne 0) {
+    throw 'CoarseSpacing must divide 32 (1, 2, 4, 8, 16 or 32) and spacings must be at least 1 m.'
+}
+
+# Resolve every mod to an absolute folder so DayZ finds it wherever it lives.
+$modList = @()
+foreach ($m in ($Mods -split ';' | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ })) {
+    $p = if ([IO.Path]::IsPathRooted($m)) { $m } else { Join-Path $server $m }
+    if (!(Test-Path -LiteralPath $p)) {
+        $workshop = Join-Path (Split-Path (Split-Path $server)) 'workshop\content\221100'
+        throw "Mod folder not found: $p`nCopy or link the mod into the server folder, or give its full path. Steam Workshop mods for the game client are under $workshop\<id>, and also in the DayZ game folder as !Workshop\@Name."
+    }
+    $modList += (Resolve-Path -LiteralPath $p).Path
+}
+$modArg = ($modList -join ';')
+
+$dest = [IO.Directory]::CreateDirectory($OutputFolder).FullName
+$profile = [IO.Directory]::CreateDirectory((Join-Path $dest "profiles\$World")).FullName
+$exportDir = Join-Path $profile "PatchAtlasExport\$World"
+$final = Join-Path $dest $World
+$lockPath = Join-Path $profile 'export.lock'
+try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+catch { throw "Another exporter is already using $profile. Use its window for progress." }
+
+$template = Get-Content (Join-Path $PSScriptRoot 'mission-template.c') -Raw
+$template = $template.Replace('__WORLD__', $World).Replace('__HEIGHT_SPACING__', "$HeightSpacing").Replace('__COARSE_SPACING__', "$CoarseSpacing")
+
+try {
+    if (!(Test-Path (Join-Path $exportDir 'export.done.txt'))) {
+        $name = "PatchAtlasExport_$([Guid]::NewGuid().ToString('N').Substring(0,8)).$World"
+        $mission = Join-Path $server "mpmissions\$name"
+        $null = New-Item -ItemType Directory -Path $mission
+        $cfg = Join-Path $server "$name.cfg"
+        $profileAlias = 'PAExportProfile_' + [Guid]::NewGuid().ToString('N').Substring(0,8)
+        $junction = $null; $proc = $null
+        try {
+            # DayZ wants a short relative profile path; a junction avoids spaces in Documents paths.
+            $junction = New-Item -ItemType Junction -Path (Join-Path $server $profileAlias) -Target $profile
+            $template | Set-Content -LiteralPath (Join-Path $mission 'init.c') -Encoding ASCII
+            $password = [Guid]::NewGuid().ToString('N')
+            @(
+                'hostname="Patch Atlas local map export";', "password=`"$password`";", "passwordAdmin=`"$([Guid]::NewGuid().ToString('N'))`";",
+                'maxPlayers=1;', 'verifySignatures=0;', 'disableVoN=1;', 'storageAutoFix=1;', 'instanceId=972;',
+                "steamQueryPort=$($Port + 3);", "class Missions { class DayZ { template=`"$name`"; }; };"
+            ) | Set-Content -LiteralPath $cfg -Encoding ASCII
+
+            $serverArgs = @("-config=$name.cfg", "-profiles=$profileAlias", "-port=$Port", '-dologs', '-adminlog', '-noPause', '-noSplash')
+            if ($modArg) { $serverArgs += "`"-mod=$modArg`"" }
+            Write-Host ""
+            Write-Host "Exporting '$World'. This runs heights, objects, then surfaces (roads/paths)."
+            Write-Host "Large maps can take a few hours. Progress: $exportDir\progress.txt"
+            $proc = Start-Process -FilePath $exe -WorkingDirectory $server -ArgumentList $serverArgs -PassThru -WindowStyle Minimized
+            $started = Get-Date; $lastSize = -1; $lastChange = Get-Date; $lastLine = ''
+            while (!(Test-Path (Join-Path $exportDir 'export.done.txt'))) {
+                Start-Sleep -Seconds 5
+                if ($proc.HasExited) {
+                    $rpt = Get-ChildItem $profile -Filter '*.RPT' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+                    throw "The DayZ server closed before the export finished. Check the world name '$World' and the mod list, then read $($rpt.FullName). Rerunning continues from the last finished pass."
+                }
+                $progress = Join-Path $exportDir 'progress.txt'
+                if (Test-Path $progress) {
+                    $line = Get-Content $progress -Tail 1
+                    if ($line -ne $lastLine) { Write-Host ("[{0:hh\:mm\:ss}] {1}" -f ((Get-Date) - $started), $line); $lastLine = $line }
+                    $size = (Get-ChildItem $exportDir -File | Measure-Object Length -Sum).Sum
+                    if ($size -ne $lastSize) { $lastSize = $size; $lastChange = Get-Date }
+                } elseif (((Get-Date) - $started).TotalMinutes -gt 10) {
+                    throw "The server has not started the export after 10 minutes. Check $profile for the server log (*.RPT): a wrong world name or a missing dependency mod is the usual cause."
+                }
+                if (((Get-Date) - $lastChange).TotalMinutes -gt 20) { throw "No export progress for 20 minutes. See $profile for the server log." }
+            }
+        } finally {
+            if ($proc -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+            if ($junction) { [IO.Directory]::Delete((Join-Path $server $profileAlias)) }
+            if (Test-Path $cfg) { Remove-Item -LiteralPath $cfg }
+            if (Test-Path $mission) { Remove-Item -LiteralPath $mission -Recurse -Force }
+        }
+    }
+    if (Test-Path $final) { Remove-Item -LiteralPath $final -Recurse -Force }
+    Copy-Item -LiteralPath $exportDir -Destination $final -Recurse
+    Write-Host "Raw export ready: $final"
+} finally { $lock.Dispose() }
+
+if ($NoBuild) { return }
+$python = Get-Command py -ErrorAction SilentlyContinue
+$pyArgs = @('-3')
+if (!$python) { $python = Get-Command python -ErrorAction SilentlyContinue; $pyArgs = @() }
+if (!$python) { Write-Host 'Python 3 not found. Install it from python.org, then run Build-Atlas-Pack.bat on the export folder.'; return }
+$builder = Join-Path $PSScriptRoot 'build_atlas_pack.py'
+$buildArgs = $pyArgs + @($builder, $final)
+if ($MapId) { $buildArgs += @('--map-id', $MapId) }
+if ($MapName) { $buildArgs += @('--map-name', $MapName) }
+& $python.Source @buildArgs

@@ -1,0 +1,57 @@
+{
+  "_help": "Copy next to an export folder as atlas-rules.json (or pass --rules). Any key you leave out keeps its default. Regexes are matched against lower-case names; first match wins.",
+  "surfaces": [
+    [
+      "_int$|interior|floor|carpet|tile|linoleum|roof|metal|plastic|glass|rubber|rock|stone_int",
+      "ignore"
+    ],
+    [
+      "path|trail|footway|footpath|sidewalk_dirt",
+      "path"
+    ],
+    [
+      "asphalt|tarmac|road|concrete|cement|cobble|paving|pavement|sidewalk|brick|runway|parking",
+      "paved"
+    ],
+    [
+      "gravel|grit|crushed|chippings|ballast",
+      "gravel"
+    ],
+    [
+      "dirt|mud|soil|ground|earth|clay|sand|forest|grass|track|wood",
+      "dirt"
+    ],
+    [
+      ".*",
+      "ignore"
+    ]
+  ],
+  "footpathMaxWidth": 3.5,
+  "areaMinWidth": 24,
+  "buildingCategories": [
+    [
+      "/military/|bunker|barracks|tisy|guardhouse|mil_|army|airfield|hangar|tent_?(?:big|mil|large)|rocketbase|aircraftshelter|checkpoint",
+      "military"
+    ],
+    [
+      "/medical/|hospital|clinic|medic|ambulance",
+      "medical"
+    ],
+    [
+      "church|chapel|mosque|cathedral|/offices?/|office|police|firedep|fire_?station|school|townhall|town_?hall|/cultural/|library|post_?office|museum|courthouse",
+      "civic"
+    ],
+    [
+      "/industrial/|/rail/houses|factory|warehouse|workshop|garage|farm|barn|silo|cementworks|sawmill|power|mine|refinery|plant|depot|construction|shed_ind|hangar_civ",
+      "industrial"
+    ],
+    [
+      "/residential/|house|shed|tenement|apartment|block|store|shop|slum|villa|cottage|kiosk|hotel|bungalow|cabin",
+      "residential"
+    ],
+    [
+      ".*",
+      "other"
+    ]
+  ]
+}
