@@ -2,12 +2,16 @@
   "_help": "Copy next to an export folder as atlas-rules.json (or pass --rules). Any key you leave out keeps its default. Regexes are matched against lower-case names; first match wins.",
   "surfaces": [
     [
-      "_int$|interior|floor|carpet|tile|linoleum|roof|metal|plastic|glass|rubber|rock|stone_int",
+      "_int$|interior|floor|carpet|tile|lino|roof|metal|plastic|glass|rubber|rock|stone|stairs|parquet|wood|rubble|trash|water",
       "ignore"
     ],
     [
-      "path|trail|footway|footpath|sidewalk_dirt",
+      "path|trail|footway|footpath",
       "path"
+    ],
+    [
+      "^(?!.*_ext$)",
+      "ignore"
     ],
     [
       "asphalt|tarmac|road|concrete|cement|cobble|paving|pavement|sidewalk|brick|runway|parking",
@@ -18,7 +22,7 @@
       "gravel"
     ],
     [
-      "dirt|mud|soil|ground|earth|clay|sand|forest|grass|track|wood",
+      "dirt|mud|soil|ground|earth|clay|sand|track",
       "dirt"
     ],
     [
@@ -53,5 +57,7 @@
       ".*",
       "other"
     ]
-  ]
+  ],
+  "vanillaUsesOfficialFilter": true,
+  "treesExclude": "xmas|christmas|/gear/"
 }

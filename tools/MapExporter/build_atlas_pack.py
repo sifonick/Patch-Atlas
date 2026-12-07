@@ -57,13 +57,16 @@ DEFAULT_RULES = {
     # Laid surfaces ("R:" codes from the sampler) -> road class.
     # First match wins. "ignore" = building floors, decks, rocks etc.
     "surfaces": [
-        ["_int$|interior|floor|carpet|tile|linoleum|roof|metal|plastic|glass|rubber|rock|stone_int", "ignore"],
-        ["path|trail|footway|footpath|sidewalk_dirt", "path"],
+        ["_int$|interior|floor|carpet|tile|lino|roof|metal|plastic|glass|rubber|rock|stone|stairs|parquet|wood|rubble|trash|water", "ignore"],
+        ["path|trail|footway|footpath", "path"],
+        ["^(?!.*_ext$)", "ignore"],
         ["asphalt|tarmac|road|concrete|cement|cobble|paving|pavement|sidewalk|brick|runway|parking", "paved"],
         ["gravel|grit|crushed|chippings|ballast", "gravel"],
-        ["dirt|mud|soil|ground|earth|clay|sand|forest|grass|track|wood", "dirt"],
+        ["dirt|mud|soil|ground|earth|clay|sand|track", "dirt"],
         [".*", "ignore"]
     ],
+    # Surface names without _ext are terrain texture layers (cp_grass, cp_dirt ...):
+    # they differ between the 2D and 3D lookups at layer blends, not where roads are.
     # Roads narrower than this (metres) become footpaths, whatever the surface.
     "footpathMaxWidth": 3.5,
     # Laid areas wider than this (car parks, squares, runways) are not traced as roads.
@@ -73,7 +76,7 @@ DEFAULT_RULES = {
     "roadObjectsExclude": "sign|barrier|guard|rail_?(?!way)|lamp|pole|cone|block|marker|bollard|kerb_stone|tunnel_entrance|fence|wall|light|bench|bus_?stop|post",
     # Buildings: model paths kept / dropped (known vanilla models use their known category first).
     "buildingInclude": "/structures[^/]*/|/buildings?/|/houses?/|land_",
-    "buildingExclude": "/walls?/|wall_|fence|gate|embankment|/wrecks?/|wreck|container|/roads?/|road_|stream|bridge|/rail/(?!houses)|tower_?(?:power|tc|wind)|powerline|pole|oil_?pump|pumpjack|/furniture/|/misc/(?!.*(?:shed|toilet|kiosk|hut|booth))|/signs?/|sign_|decal|/proxy/|pier|bench|lamp|garbage|pallet|tank_|ladder|pipe|ruin_?rubble|rubble|stairs?_|/props?/|/clutter/|/tree/|/bush/|/plants",
+    "buildingExclude": "/walls?/|wall_|fence|gate|embankment|/wrecks?/|wreck|container|/roads?/|road_|stream|bridge|/rail/(?!houses)|tower_?(?:power|tc|wind)|powerline|power_?hv|hv_?line|power_?line|wire|pole|oil_?pump|pumpjack|/furniture/|/misc/(?!.*(?:shed|toilet|kiosk|hut|booth))|/signs?/|sign_|decal|/proxy/|pier|bench|lamp|garbage|pallet|tank_|ladder|pipe|ruin_?rubble|rubble|stairs?_|/props?/|/clutter/|/tree/|/bush/|/plants",
     "buildingCategories": [
         ["/military/|bunker|barracks|tisy|guardhouse|mil_|army|airfield|hangar|tent_?(?:big|mil|large)|rocketbase|aircraftshelter|checkpoint", "military"],
         ["/medical/|hospital|clinic|medic|ambulance", "medical"],
@@ -87,6 +90,11 @@ DEFAULT_RULES = {
         "civic": "#6DA9E0", "residential": "#E6D3AC", "other": "#B6AFBF"
     },
     "trees": "/tree/|/trees/|/t_[a-z]",
+    # left out of the tree layer (stumps and fallen trees stay in, as in the official data)
+    "treesExclude": "xmas|christmas|/gear/",
+    # Vanilla (dz/) models known to Patch Atlas but left out of the official building
+    # data are not buildings (tanks, pipes, sheds-as-props ...). false = judge them by path.
+    "vanillaUsesOfficialFilter": True,
     "bushes": "/bush/|/bushes/|/b_[a-z]",
     # Bare-terrain surfaces ("T:" codes) -> land cover colour on the topo base.
     "landcover": [
@@ -199,6 +207,8 @@ class Export:
 
     def objects(self):
         out = []
+        seen = set()
+        self.duplicates = 0
         with open(self.path("objects.txt"), encoding="utf-8", errors="replace") as f:
             for line in f:
                 if line.startswith("#"):
@@ -210,6 +220,11 @@ class Export:
                     nums = [int(v) / 100 for v in p[3:15]]
                 except ValueError:
                     continue
+                key = (p[2], p[3], p[5])
+                if key in seen:
+                    self.duplicates += 1
+                    continue
+                seen.add(key)
                 out.append({
                     "class": p[1], "model": norm_model(p[2]),
                     "x": nums[0], "y": nums[1], "z": nums[2],
@@ -304,10 +319,13 @@ def classify_objects(objs, rules, known):
     bush_re = re.compile(rules["bushes"])
     road_re = re.compile(rules["roadObjects"])
     road_exc = re.compile(rules["roadObjectsExclude"])
+    dead_re = re.compile(rules["treesExclude"])
     for o in objs:
         m = o["model"]
         k = known.get(m)
         sub = (k[3] or "") if k else ""
+        if dead_re.search(m):
+            continue
         if "T" in o["flags"] or tree_re.search(m) or sub == "Trees":
             trees.append(o)
             continue
@@ -318,6 +336,8 @@ def classify_objects(objs, rules, known):
             road_objs.append(o)
             continue
         category = k[0] if k and k[0] else None
+        if category is None and k and m.startswith("dz/") and rules.get("vanillaUsesOfficialFilter", True):
+            continue
         if category is None:
             looks_building = inc.search(m) or "H" in o["flags"] or "h" in o["flags"]
             if not looks_building or exc.search(m) or sub in ("Walls & fences", "Signs", "Props & furniture", "Rail", "Underground"):
@@ -1017,6 +1037,8 @@ def main():
                               "objects": f"data/objects/{map_id}_objects.json.gz"})
         pack["counts"].update({"objects": len(objs), "buildings": len(bj["buildings"]), "buildingsWithPhoto": with_photo,
                                "trees": len(trees), "roadObjects": len(road_objs)})
+        if exp.duplicates:
+            report.append(f"Removed {exp.duplicates} duplicate object records (same model at the same position).")
         report.append(f"Objects: {len(objs)} placed objects; {len(bj['buildings'])} buildings ({with_photo} with photos), "
                       f"{len(trees)} trees and bushes, {len(road_objs)} road/bridge pieces.")
         report.append("Buildings by category: " + ", ".join(f"{k} {v}" for k, v in sorted(cats.items())))
