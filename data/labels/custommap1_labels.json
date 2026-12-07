@@ -1,0 +1,2150 @@
+{
+  "mapId": "chernarusplus",
+  "worldSizeMetres": 15360,
+  "coordinates": "[X east, Z north] metres",
+  "tiers": "major = capitals, minor = cities, village, local = everything else (hills, bays, local names)",
+  "labels": [
+    {
+      "name": "Черногорск",
+      "type": "Capital",
+      "tier": "major",
+      "x": 6778.62,
+      "z": 2321.77
+    },
+    {
+      "name": "Новодмитровск",
+      "type": "Capital",
+      "tier": "major",
+      "x": 11339.77,
+      "z": 14391.05
+    },
+    {
+      "name": "Новоселки",
+      "type": "City",
+      "tier": "minor",
+      "x": 6115.91,
+      "z": 3256.36
+    },
+    {
+      "name": "Дубово",
+      "type": "City",
+      "tier": "minor",
+      "x": 6754.51,
+      "z": 3595.26
+    },
+    {
+      "name": "Высотово",
+      "type": "City",
+      "tier": "minor",
+      "x": 5701.24,
+      "z": 2556.11
+    },
+    {
+      "name": "Зеленогорск",
+      "type": "City",
+      "tier": "minor",
+      "x": 2796.0,
+      "z": 5166.0
+    },
+    {
+      "name": "Березино",
+      "type": "City",
+      "tier": "minor",
+      "x": 12372.38,
+      "z": 9760.98
+    },
+    {
+      "name": "Электрозаводск",
+      "type": "City",
+      "tier": "minor",
+      "x": 10286.68,
+      "z": 1992.77
+    },
+    {
+      "name": "Новая Петровка",
+      "type": "City",
+      "tier": "minor",
+      "x": 3477.17,
+      "z": 12931.24
+    },
+    {
+      "name": "Горка",
+      "type": "City",
+      "tier": "minor",
+      "x": 9524.0,
+      "z": 8945.0
+    },
+    {
+      "name": "Солнечный",
+      "type": "City",
+      "tier": "minor",
+      "x": 13487.72,
+      "z": 6225.88
+    },
+    {
+      "name": "Старый Собор",
+      "type": "City",
+      "tier": "minor",
+      "x": 6114.0,
+      "z": 7849.0
+    },
+    {
+      "name": "Выбор",
+      "type": "City",
+      "tier": "minor",
+      "x": 3909.83,
+      "z": 9019.61
+    },
+    {
+      "name": "Североград",
+      "type": "City",
+      "tier": "minor",
+      "x": 8168.48,
+      "z": 12573.6
+    },
+    {
+      "name": "Бор",
+      "type": "Village",
+      "tier": "village",
+      "x": 3316.41,
+      "z": 4070.97
+    },
+    {
+      "name": "Светлоярск",
+      "type": "City",
+      "tier": "minor",
+      "x": 13989.74,
+      "z": 13263.78
+    },
+    {
+      "name": "Красностав",
+      "type": "City",
+      "tier": "minor",
+      "x": 11203.17,
+      "z": 12340.81
+    },
+    {
+      "name": "Черная Поляна",
+      "type": "City",
+      "tier": "minor",
+      "x": 12158.54,
+      "z": 13770.22
+    },
+    {
+      "name": "Поляна",
+      "type": "City",
+      "tier": "minor",
+      "x": 10794.0,
+      "z": 8160.0
+    },
+    {
+      "name": "Тулга",
+      "type": "Village",
+      "tier": "village",
+      "x": 12768.0,
+      "z": 4384.0
+    },
+    {
+      "name": "Мста",
+      "type": "Village",
+      "tier": "village",
+      "x": 11333.79,
+      "z": 5421.4
+    },
+    {
+      "name": "Старое",
+      "type": "Village",
+      "tier": "village",
+      "x": 10212.52,
+      "z": 5385.05
+    },
+    {
+      "name": "Шаковка",
+      "type": "Village",
+      "tier": "village",
+      "x": 9728.64,
+      "z": 6567.3
+    },
+    {
+      "name": "Долина",
+      "type": "Village",
+      "tier": "village",
+      "x": 11285.17,
+      "z": 6633.58
+    },
+    {
+      "name": "Орловец",
+      "type": "Village",
+      "tier": "village",
+      "x": 12250.0,
+      "z": 7253.0
+    },
+    {
+      "name": "Новый Собор",
+      "type": "Village",
+      "tier": "village",
+      "x": 7123.63,
+      "z": 7774.63
+    },
+    {
+      "name": "Кабанино",
+      "type": "Village",
+      "tier": "village",
+      "x": 5300.71,
+      "z": 8645.9
+    },
+    {
+      "name": "Могилевка",
+      "type": "Village",
+      "tier": "village",
+      "x": 7650.41,
+      "z": 5096.46
+    },
+    {
+      "name": "Надеждино",
+      "type": "Village",
+      "tier": "village",
+      "x": 5894.0,
+      "z": 4780.0
+    },
+    {
+      "name": "Гуглово",
+      "type": "Village",
+      "tier": "village",
+      "x": 8445.0,
+      "z": 6579.0
+    },
+    {
+      "name": "Камышово",
+      "type": "Village",
+      "tier": "village",
+      "x": 12170.0,
+      "z": 3458.0
+    },
+    {
+      "name": "Пуста",
+      "type": "Village",
+      "tier": "village",
+      "x": 9197.0,
+      "z": 3873.0
+    },
+    {
+      "name": "Дубровка",
+      "type": "Village",
+      "tier": "village",
+      "x": 10324.3,
+      "z": 9888.24
+    },
+    {
+      "name": "Верхняя Дубровка",
+      "type": "Village",
+      "tier": "village",
+      "x": 9926.82,
+      "z": 10468.92
+    },
+    {
+      "name": "Хелм",
+      "type": "Village",
+      "tier": "village",
+      "x": 12329.27,
+      "z": 10771.01
+    },
+    {
+      "name": "Ольша",
+      "type": "Village",
+      "tier": "village",
+      "x": 13402.0,
+      "z": 12898.0
+    },
+    {
+      "name": "Гвоздно",
+      "type": "Village",
+      "tier": "village",
+      "x": 8644.75,
+      "z": 11934.12
+    },
+    {
+      "name": "Гришино",
+      "type": "Village",
+      "tier": "village",
+      "x": 5980.0,
+      "z": 10257.0
+    },
+    {
+      "name": "Рогово",
+      "type": "Village",
+      "tier": "village",
+      "x": 4802.0,
+      "z": 6748.0
+    },
+    {
+      "name": "Погоревка",
+      "type": "Village",
+      "tier": "village",
+      "x": 4445.0,
+      "z": 6322.0
+    },
+    {
+      "name": "Пустошка",
+      "type": "Village",
+      "tier": "village",
+      "x": 3137.94,
+      "z": 7890.92
+    },
+    {
+      "name": "Козловка",
+      "type": "Village",
+      "tier": "village",
+      "x": 4402.0,
+      "z": 4736.0
+    },
+    {
+      "name": "Кармановка",
+      "type": "Village",
+      "tier": "village",
+      "x": 12700.63,
+      "z": 14691.31
+    },
+    {
+      "name": "Балота",
+      "type": "Village",
+      "tier": "village",
+      "x": 4527.58,
+      "z": 2465.32
+    },
+    {
+      "name": "Комарово",
+      "type": "Village",
+      "tier": "village",
+      "x": 3702.0,
+      "z": 2440.0
+    },
+    {
+      "name": "Каменка",
+      "type": "Village",
+      "tier": "village",
+      "x": 1981.0,
+      "z": 2207.0
+    },
+    {
+      "name": "Мышкино",
+      "type": "Village",
+      "tier": "village",
+      "x": 2048.0,
+      "z": 7258.0
+    },
+    {
+      "name": "Павлово",
+      "type": "Village",
+      "tier": "village",
+      "x": 1693.98,
+      "z": 3858.65
+    },
+    {
+      "name": "Лопатино",
+      "type": "Village",
+      "tier": "village",
+      "x": 2801.0,
+      "z": 10029.0
+    },
+    {
+      "name": "Вышное",
+      "type": "Village",
+      "tier": "village",
+      "x": 6629.0,
+      "z": 6051.0
+    },
+    {
+      "name": "Пригородки",
+      "type": "Village",
+      "tier": "village",
+      "x": 7760.0,
+      "z": 3336.0
+    },
+    {
+      "name": "Дрожжино",
+      "type": "Village",
+      "tier": "village",
+      "x": 3374.0,
+      "z": 4861.0
+    },
+    {
+      "name": "Сосновка",
+      "type": "Village",
+      "tier": "village",
+      "x": 2556.0,
+      "z": 6307.0
+    },
+    {
+      "name": "Нижнее",
+      "type": "Village",
+      "tier": "village",
+      "x": 12824.88,
+      "z": 8097.7
+    },
+    {
+      "name": "Пулково",
+      "type": "Village",
+      "tier": "village",
+      "x": 5015.0,
+      "z": 5607.0
+    },
+    {
+      "name": "Бережки",
+      "type": "Village",
+      "tier": "village",
+      "x": 15020.0,
+      "z": 13905.0
+    },
+    {
+      "name": "Турово",
+      "type": "Village",
+      "tier": "village",
+      "x": 13630.0,
+      "z": 14146.0
+    },
+    {
+      "name": "Белая Поляна",
+      "type": "Village",
+      "tier": "village",
+      "x": 14166.0,
+      "z": 14968.0
+    },
+    {
+      "name": "Доброе",
+      "type": "Village",
+      "tier": "village",
+      "x": 12996.0,
+      "z": 15066.0
+    },
+    {
+      "name": "Нагорное",
+      "type": "Village",
+      "tier": "village",
+      "x": 9286.0,
+      "z": 14677.0
+    },
+    {
+      "name": "Свергино",
+      "type": "Village",
+      "tier": "village",
+      "x": 9493.52,
+      "z": 13875.27
+    },
+    {
+      "name": "Ратное",
+      "type": "Village",
+      "tier": "village",
+      "x": 6195.88,
+      "z": 12761.8
+    },
+    {
+      "name": "Каменск",
+      "type": "Village",
+      "tier": "village",
+      "x": 6748.74,
+      "z": 14430.05
+    },
+    {
+      "name": "Красное",
+      "type": "Village",
+      "tier": "village",
+      "x": 6411.37,
+      "z": 15029.96
+    },
+    {
+      "name": "Старый Яр",
+      "type": "Village",
+      "tier": "village",
+      "x": 4987.86,
+      "z": 14992.98
+    },
+    {
+      "name": "Полесово",
+      "type": "Village",
+      "tier": "village",
+      "x": 5955.74,
+      "z": 13558.05
+    },
+    {
+      "name": "Тисы",
+      "type": "Village",
+      "tier": "village",
+      "x": 3441.65,
+      "z": 14799.55
+    },
+    {
+      "name": "Топольники",
+      "type": "Village",
+      "tier": "village",
+      "x": 2913.74,
+      "z": 12366.36
+    },
+    {
+      "name": "Запрудное",
+      "type": "Village",
+      "tier": "village",
+      "x": 5214.0,
+      "z": 12792.0
+    },
+    {
+      "name": "Синысток",
+      "type": "Village",
+      "tier": "village",
+      "x": 1538.28,
+      "z": 11904.58
+    },
+    {
+      "name": "Вавилово",
+      "type": "Village",
+      "tier": "village",
+      "x": 2263.0,
+      "z": 11103.0
+    },
+    {
+      "name": "Кумырна",
+      "type": "Village",
+      "tier": "village",
+      "x": 8300.0,
+      "z": 6054.0
+    },
+    {
+      "name": "Калиновка",
+      "type": "Village",
+      "tier": "village",
+      "x": 7448.0,
+      "z": 13406.0
+    },
+    {
+      "name": "Богатырка",
+      "type": "Village",
+      "tier": "village",
+      "x": 1453.62,
+      "z": 8870.92
+    },
+    {
+      "name": "Свято-Романовский Горнолыжный курорт",
+      "type": "Local",
+      "tier": "local",
+      "x": 638.0,
+      "z": 11667.0
+    },
+    {
+      "name": "СКВСЧ Биатлон Арена",
+      "type": "Local",
+      "tier": "local",
+      "x": 357.0,
+      "z": 11142.0
+    },
+    {
+      "name": "Звир",
+      "type": "Village",
+      "tier": "village",
+      "x": 577.33,
+      "z": 5317.42
+    },
+    {
+      "name": "Заболотье",
+      "type": "Village",
+      "tier": "village",
+      "x": 1256.86,
+      "z": 9993.26
+    },
+    {
+      "name": "Галкино",
+      "type": "Local",
+      "tier": "local",
+      "x": 1102.68,
+      "z": 8798.27
+    },
+    {
+      "name": "Арсеньево",
+      "type": "Camp",
+      "tier": "local",
+      "x": 8509.66,
+      "z": 13918.63
+    },
+    {
+      "name": "Строитель",
+      "type": "Camp",
+      "tier": "local",
+      "x": 7017.63,
+      "z": 4365.21
+    },
+    {
+      "name": "Ромашка",
+      "type": "Camp",
+      "tier": "local",
+      "x": 8177.6,
+      "z": 10980.29
+    },
+    {
+      "name": "Комета",
+      "type": "Camp",
+      "tier": "local",
+      "x": 10271.7,
+      "z": 3558.23
+    },
+    {
+      "name": "Дружба",
+      "type": "Camp",
+      "tier": "local",
+      "x": 11437.0,
+      "z": 10695.0
+    },
+    {
+      "name": "Надежда",
+      "type": "Camp",
+      "tier": "local",
+      "x": 7279.97,
+      "z": 7014.35
+    },
+    {
+      "name": "Юный Пионер",
+      "type": "Camp",
+      "tier": "local",
+      "x": 11155.82,
+      "z": 7074.14
+    },
+    {
+      "name": "Гордый Чернорус",
+      "type": "Camp",
+      "tier": "local",
+      "x": 3199.62,
+      "z": 6174.93
+    },
+    {
+      "name": "Школьник",
+      "type": "Camp",
+      "tier": "local",
+      "x": 14856.5,
+      "z": 14571.03
+    },
+    {
+      "name": "Победа",
+      "type": "Camp",
+      "tier": "local",
+      "x": 3703.38,
+      "z": 14876.38
+    },
+    {
+      "name": "Металлург",
+      "type": "Camp",
+      "tier": "local",
+      "x": 1035.41,
+      "z": 6677.38
+    },
+    {
+      "name": "Зеленая гора",
+      "type": "Hill",
+      "tier": "local",
+      "x": 3767.17,
+      "z": 6010.54
+    },
+    {
+      "name": "Дишина",
+      "type": "Local",
+      "tier": "local",
+      "x": 4618.0,
+      "z": 7821.0
+    },
+    {
+      "name": "Новый луг",
+      "type": "Local",
+      "tier": "local",
+      "x": 9251.0,
+      "z": 11360.0
+    },
+    {
+      "name": "Старые луга",
+      "type": "Local",
+      "tier": "local",
+      "x": 6919.0,
+      "z": 8995.0
+    },
+    {
+      "name": "Высота",
+      "type": "Hill",
+      "tier": "local",
+      "x": 6591.63,
+      "z": 3400.0
+    },
+    {
+      "name": "Копыто",
+      "type": "Hill",
+      "tier": "local",
+      "x": 7871.48,
+      "z": 3869.1
+    },
+    {
+      "name": "Грубые скалы",
+      "type": "Local",
+      "tier": "local",
+      "x": 13115.06,
+      "z": 11900.0
+    },
+    {
+      "name": "Черный лес",
+      "type": "Local",
+      "tier": "local",
+      "x": 9031.0,
+      "z": 7803.0
+    },
+    {
+      "name": "Алтар",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8143.4,
+      "z": 9159.68
+    },
+    {
+      "name": "Радио Зенит",
+      "type": "Local",
+      "tier": "local",
+      "x": 8080.01,
+      "z": 9341.68
+    },
+    {
+      "name": "Пик Козлова",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8850.17,
+      "z": 2880.53
+    },
+    {
+      "name": "Пустой хребет",
+      "type": "Local",
+      "tier": "local",
+      "x": 10890.0,
+      "z": 5665.0
+    },
+    {
+      "name": "Башня",
+      "type": "Hill",
+      "tier": "local",
+      "x": 4178.27,
+      "z": 11771.22
+    },
+    {
+      "name": "Вересник",
+      "type": "Hill",
+      "tier": "local",
+      "x": 4440.17,
+      "z": 8070.54
+    },
+    {
+      "name": "Курган",
+      "type": "Hill",
+      "tier": "local",
+      "x": 3368.52,
+      "z": 5296.87
+    },
+    {
+      "name": "Кустрык",
+      "type": "Hill",
+      "tier": "local",
+      "x": 4912.88,
+      "z": 5063.45
+    },
+    {
+      "name": "Ветреная гора",
+      "type": "Hill",
+      "tier": "local",
+      "x": 3892.74,
+      "z": 4200.59
+    },
+    {
+      "name": "Калмык",
+      "type": "Hill",
+      "tier": "local",
+      "x": 6903.78,
+      "z": 4919.66
+    },
+    {
+      "name": "Поп Иван",
+      "type": "Hill",
+      "tier": "local",
+      "x": 6420.26,
+      "z": 6570.66
+    },
+    {
+      "name": "Ербенка",
+      "type": "Hill",
+      "tier": "local",
+      "x": 2842.92,
+      "z": 4014.81
+    },
+    {
+      "name": "Лесной хребет",
+      "type": "Local",
+      "tier": "local",
+      "x": 8122.77,
+      "z": 7815.54
+    },
+    {
+      "name": "Высокий камень",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8940.19,
+      "z": 4380.52
+    },
+    {
+      "name": "Добрый",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10552.9,
+      "z": 3061.03
+    },
+    {
+      "name": "Баранчик",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10153.15,
+      "z": 6208.52
+    },
+    {
+      "name": "Малиновка",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10897.7,
+      "z": 7575.59
+    },
+    {
+      "name": "Дубина",
+      "type": "Hill",
+      "tier": "local",
+      "x": 11107.9,
+      "z": 8474.83
+    },
+    {
+      "name": "Клен",
+      "type": "Hill",
+      "tier": "local",
+      "x": 11473.51,
+      "z": 11315.39
+    },
+    {
+      "name": "Черная гора",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10280.82,
+      "z": 12053.93
+    },
+    {
+      "name": "Золотарь",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 10179.0,
+      "z": 11998.0
+    },
+    {
+      "name": "Острый",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10792.75,
+      "z": 12829.5
+    },
+    {
+      "name": "Ольша",
+      "type": "Hill",
+      "tier": "local",
+      "x": 12975.7,
+      "z": 12775.2
+    },
+    {
+      "name": "Тихий залив",
+      "type": "Marine",
+      "tier": "local",
+      "x": 1221.49,
+      "z": 2111.89
+    },
+    {
+      "name": "Мутный залив",
+      "type": "Marine",
+      "tier": "local",
+      "x": 5735.48,
+      "z": 1918.92
+    },
+    {
+      "name": "Черный залив",
+      "type": "Marine",
+      "tier": "local",
+      "x": 7599.07,
+      "z": 2486.59
+    },
+    {
+      "name": "Зеленый залив",
+      "type": "Marine",
+      "tier": "local",
+      "x": 11227.02,
+      "z": 2989.84
+    },
+    {
+      "name": "Скалистый пролив",
+      "type": "Marine",
+      "tier": "local",
+      "x": 13385.92,
+      "z": 3613.94
+    },
+    {
+      "name": "Нижний залив",
+      "type": "Marine",
+      "tier": "local",
+      "x": 12989.3,
+      "z": 8515.76
+    },
+    {
+      "name": "Залив Губа",
+      "type": "Marine",
+      "tier": "local",
+      "x": 14328.37,
+      "z": 13136.73
+    },
+    {
+      "name": "Рифы",
+      "type": "Local",
+      "tier": "local",
+      "x": 13931.73,
+      "z": 11288.61
+    },
+    {
+      "name": "Ивовое озеро",
+      "type": "Marine",
+      "tier": "local",
+      "x": 13248.0,
+      "z": 11572.0
+    },
+    {
+      "name": "Черное озеро",
+      "type": "Marine",
+      "tier": "local",
+      "x": 13381.0,
+      "z": 12002.0
+    },
+    {
+      "name": "Плотина Тополька",
+      "type": "Marine",
+      "tier": "local",
+      "x": 10231.33,
+      "z": 3691.15
+    },
+    {
+      "name": "Плотина Победа",
+      "type": "Marine",
+      "tier": "local",
+      "x": 9928.29,
+      "z": 13874.64
+    },
+    {
+      "name": "Плотина Тишина",
+      "type": "Marine",
+      "tier": "local",
+      "x": 1150.82,
+      "z": 6432.45
+    },
+    {
+      "name": "Озерко",
+      "type": "Marine",
+      "tier": "local",
+      "x": 6777.63,
+      "z": 4492.42
+    },
+    {
+      "name": "Пруд",
+      "type": "Marine",
+      "tier": "local",
+      "x": 6610.98,
+      "z": 9308.57
+    },
+    {
+      "name": "Чертов замок",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 6883.24,
+      "z": 11501.29
+    },
+    {
+      "name": "Зуб",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 6574.28,
+      "z": 5573.85
+    },
+    {
+      "name": "Рог",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 11267.21,
+      "z": 4293.04
+    },
+    {
+      "name": "Грозовой перевал",
+      "type": "Local",
+      "tier": "local",
+      "x": 3318.12,
+      "z": 15250.55
+    },
+    {
+      "name": "Сосновый перевал",
+      "type": "Local",
+      "tier": "local",
+      "x": 2687.4,
+      "z": 6590.28
+    },
+    {
+      "name": "Перевал Орешка",
+      "type": "Local",
+      "tier": "local",
+      "x": 9822.19,
+      "z": 6088.79
+    },
+    {
+      "name": "Туровский перевал",
+      "type": "Local",
+      "tier": "local",
+      "x": 14674.24,
+      "z": 14089.31
+    },
+    {
+      "name": "Три долины",
+      "type": "Local",
+      "tier": "local",
+      "x": 12764.47,
+      "z": 5412.21
+    },
+    {
+      "name": "Грозовые доли",
+      "type": "Local",
+      "tier": "local",
+      "x": 10403.98,
+      "z": 14793.17
+    },
+    {
+      "name": "Ключ",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 9282.57,
+      "z": 13476.67
+    },
+    {
+      "name": "Лысая гора",
+      "type": "Hill",
+      "tier": "local",
+      "x": 6722.46,
+      "z": 14050.42
+    },
+    {
+      "name": "Глубокое озеро",
+      "type": "Marine",
+      "tier": "local",
+      "x": 1692.56,
+      "z": 14821.56
+    },
+    {
+      "name": "Скалка",
+      "type": "Local",
+      "tier": "local",
+      "x": 5758.0,
+      "z": 14486.0
+    },
+    {
+      "name": "Виды",
+      "type": "Local",
+      "tier": "local",
+      "x": 785.05,
+      "z": 14398.82
+    },
+    {
+      "name": "Туманный верх",
+      "type": "Hill",
+      "tier": "local",
+      "x": 331.22,
+      "z": 12982.99
+    },
+    {
+      "name": "Адамовка",
+      "type": "Local",
+      "tier": "local",
+      "x": 5340.66,
+      "z": 11380.01
+    },
+    {
+      "name": "Шишок",
+      "type": "Hill",
+      "tier": "local",
+      "x": 3559.31,
+      "z": 9422.27
+    },
+    {
+      "name": "Скалистый",
+      "type": "Village",
+      "tier": "village",
+      "x": 13715.45,
+      "z": 3118.78
+    },
+    {
+      "name": "Сторож",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 2816.6,
+      "z": 1277.96
+    },
+    {
+      "name": "Мыс Голова",
+      "type": "Local",
+      "tier": "local",
+      "x": 8286.05,
+      "z": 2405.6
+    },
+    {
+      "name": "Дракон",
+      "type": "Local",
+      "tier": "local",
+      "x": 11191.0,
+      "z": 2443.0
+    },
+    {
+      "name": "Отмель",
+      "type": "Local",
+      "tier": "local",
+      "x": 11581.25,
+      "z": 3213.24
+    },
+    {
+      "name": "Мыс Крутой",
+      "type": "Local",
+      "tier": "local",
+      "x": 13578.19,
+      "z": 3976.82
+    },
+    {
+      "name": "Токарня",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8890.48,
+      "z": 5672.55
+    },
+    {
+      "name": "Острог",
+      "type": "Hill",
+      "tier": "local",
+      "x": 2655.73,
+      "z": 2264.63
+    },
+    {
+      "name": "Марьянка",
+      "type": "Local",
+      "tier": "local",
+      "x": 2789.0,
+      "z": 3386.0
+    },
+    {
+      "name": "Полонина",
+      "type": "Local",
+      "tier": "local",
+      "x": 1004.49,
+      "z": 4242.87
+    },
+    {
+      "name": "Калинка",
+      "type": "Local",
+      "tier": "local",
+      "x": 3346.5,
+      "z": 11292.1
+    },
+    {
+      "name": "Кикимора",
+      "type": "Hill",
+      "tier": "local",
+      "x": 1812.0,
+      "z": 6200.0
+    },
+    {
+      "name": "Большой Котел",
+      "type": "Hill",
+      "tier": "local",
+      "x": 714.65,
+      "z": 6520.43
+    },
+    {
+      "name": "Симург",
+      "type": "Hill",
+      "tier": "local",
+      "x": 134.0,
+      "z": 7569.99
+    },
+    {
+      "name": "Волчий пик",
+      "type": "Hill",
+      "tier": "local",
+      "x": 320.25,
+      "z": 2719.27
+    },
+    {
+      "name": "Крона",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 1493.0,
+      "z": 9270.34
+    },
+    {
+      "name": "Три Креста",
+      "type": "Local",
+      "tier": "local",
+      "x": 301.0,
+      "z": 9478.0
+    },
+    {
+      "name": "Ростоки",
+      "type": "Local",
+      "tier": "local",
+      "x": 744.45,
+      "z": 8647.86
+    },
+    {
+      "name": "Орлиное озеро",
+      "type": "Marine",
+      "tier": "local",
+      "x": 597.0,
+      "z": 5990.0
+    },
+    {
+      "name": "Макошь",
+      "type": "Local",
+      "tier": "local",
+      "x": 7849.72,
+      "z": 6480.19
+    },
+    {
+      "name": "Кленовый перевал",
+      "type": "Local",
+      "tier": "local",
+      "x": 10862.7,
+      "z": 11585.51
+    },
+    {
+      "name": "Змеиный хребет",
+      "type": "Local",
+      "tier": "local",
+      "x": 11446.17,
+      "z": 13606.92
+    },
+    {
+      "name": "Сокол",
+      "type": "Hill",
+      "tier": "local",
+      "x": 12001.0,
+      "z": 14813.0
+    },
+    {
+      "name": "Крутые скалы",
+      "type": "Local",
+      "tier": "local",
+      "x": 14880.63,
+      "z": 13671.76
+    },
+    {
+      "name": "Богат",
+      "type": "Local",
+      "tier": "local",
+      "x": 7058.01,
+      "z": 12023.57
+    },
+    {
+      "name": "Дубник",
+      "type": "Local",
+      "tier": "local",
+      "x": 3298.29,
+      "z": 10330.89
+    },
+    {
+      "name": "Виселица",
+      "type": "Hill",
+      "tier": "local",
+      "x": 12722.16,
+      "z": 7504.05
+    },
+    {
+      "name": "Дажбог",
+      "type": "Hill",
+      "tier": "local",
+      "x": 6581.0,
+      "z": 8590.0
+    },
+    {
+      "name": "Вербник",
+      "type": "Marine",
+      "tier": "local",
+      "x": 4414.88,
+      "z": 9103.0
+    },
+    {
+      "name": "Медвежьи луга",
+      "type": "Local",
+      "tier": "local",
+      "x": 9641.0,
+      "z": 13236.0
+    },
+    {
+      "name": "Ворон",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 13517.93,
+      "z": 3311.24
+    },
+    {
+      "name": "Гномский замок",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 7446.92,
+      "z": 9097.17
+    },
+    {
+      "name": "Глаза",
+      "type": "Marine",
+      "tier": "local",
+      "x": 7383.0,
+      "z": 9320.0
+    },
+    {
+      "name": "Kарьер Красная Заря",
+      "type": "Local",
+      "tier": "local",
+      "x": 8565.35,
+      "z": 13418.68
+    },
+    {
+      "name": "Матвеево",
+      "type": "Local",
+      "tier": "local",
+      "x": 4281.0,
+      "z": 7380.0
+    },
+    {
+      "name": "Котька",
+      "type": "Local",
+      "tier": "local",
+      "x": 5873.7,
+      "z": 6883.24
+    },
+    {
+      "name": "Черные скалы",
+      "type": "Local",
+      "tier": "local",
+      "x": 3932.57,
+      "z": 14599.5
+    },
+    {
+      "name": "Святой Роман",
+      "type": "Hill",
+      "tier": "local",
+      "x": 84.83,
+      "z": 11901.25
+    },
+    {
+      "name": "Коман",
+      "type": "Hill",
+      "tier": "local",
+      "x": 1660.65,
+      "z": 7415.66
+    },
+    {
+      "name": "Маяк",
+      "type": "Hill",
+      "tier": "local",
+      "x": 12323.81,
+      "z": 4553.11
+    },
+    {
+      "name": "военная база",
+      "type": "Local",
+      "tier": "local",
+      "x": 4497.0,
+      "z": 8291.0
+    },
+    {
+      "name": "военная база",
+      "type": "Local",
+      "tier": "local",
+      "x": 1570.0,
+      "z": 14069.0
+    },
+    {
+      "name": "военная база",
+      "type": "Local",
+      "tier": "local",
+      "x": 7838.81,
+      "z": 14704.82
+    },
+    {
+      "name": "военная база",
+      "type": "Local",
+      "tier": "local",
+      "x": 2410.38,
+      "z": 5133.68
+    },
+    {
+      "name": "военная база",
+      "type": "Local",
+      "tier": "local",
+      "x": 2016.0,
+      "z": 3408.0
+    },
+    {
+      "name": "аэродром",
+      "type": "Local",
+      "tier": "local",
+      "x": 5082.03,
+      "z": 2376.33
+    },
+    {
+      "name": "аэродром",
+      "type": "Local",
+      "tier": "local",
+      "x": 12100.68,
+      "z": 12573.9
+    },
+    {
+      "name": "Авиационная база Выбор",
+      "type": "Local",
+      "tier": "local",
+      "x": 4428.0,
+      "z": 10179.0
+    },
+    {
+      "name": "RailroadStation_Elektro",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 10309.91,
+      "z": 2092.2
+    },
+    {
+      "name": "RailroadStation_Prigorodki",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 8056.03,
+      "z": 3264.91
+    },
+    {
+      "name": "RailroadStation_Cherno",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 6540.63,
+      "z": 2638.78
+    },
+    {
+      "name": "RailroadStation_Balota",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 4399.26,
+      "z": 2309.4
+    },
+    {
+      "name": "RailroadStation_Komarovo",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 3670.67,
+      "z": 2397.52
+    },
+    {
+      "name": "RailroadStation_Kamenka",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 1877.94,
+      "z": 2168.56
+    },
+    {
+      "name": "RailroadStation_Zeleno",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 2485.27,
+      "z": 5214.66
+    },
+    {
+      "name": "RailroadStation_Vavilovo",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 1991.5,
+      "z": 11289.49
+    },
+    {
+      "name": "RailroadStation_Novaya",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 3534.42,
+      "z": 12537.1
+    },
+    {
+      "name": "RailroadStation_Severograd",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 7846.58,
+      "z": 12401.49
+    },
+    {
+      "name": "RailroadStation_Novo",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 11610.91,
+      "z": 14133.7
+    },
+    {
+      "name": "RailroadStation_Svetlo",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 13970.47,
+      "z": 13486.34
+    },
+    {
+      "name": "RailroadStation_Berezino",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 12989.84,
+      "z": 10200.67
+    },
+    {
+      "name": "RailroadStation_Solnich",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 13146.11,
+      "z": 7094.47
+    },
+    {
+      "name": "RailroadStation_Solnich2",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 13356.11,
+      "z": 6154.47
+    },
+    {
+      "name": "RailroadStation_Kamyshovo",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 11970.97,
+      "z": 3548.72
+    },
+    {
+      "name": "RailroadStation_Dobroye",
+      "type": "RailroadStation",
+      "tier": "local",
+      "x": 12860.66,
+      "z": 15050.22
+    },
+    {
+      "name": "LocalOffice_Novaya",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 3469.17,
+      "z": 13135.16
+    },
+    {
+      "name": "LocalOffice_Vybor",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 3857.66,
+      "z": 8946.14
+    },
+    {
+      "name": "LocalOffice_Sinys",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 1439.08,
+      "z": 12011.26
+    },
+    {
+      "name": "LocalOffice_Vavil",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 2220.84,
+      "z": 11075.83
+    },
+    {
+      "name": "LocalOffice_Lopat",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 2720.72,
+      "z": 9978.14
+    },
+    {
+      "name": "LocalOffice_Pustosh",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 3051.44,
+      "z": 7804.68
+    },
+    {
+      "name": "LocalOffice_Pogorev",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 4480.71,
+      "z": 6462.0
+    },
+    {
+      "name": "LocalOffice_Kabanin",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 5382.0,
+      "z": 8589.0
+    },
+    {
+      "name": "LocalOffice_Stary",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 6056.08,
+      "z": 7715.35
+    },
+    {
+      "name": "LocalOffice_Novy",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 7166.96,
+      "z": 7526.01
+    },
+    {
+      "name": "LocalOffice_Grishino",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 5983.0,
+      "z": 10305.0
+    },
+    {
+      "name": "LocalOffice_Severo",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 7986.0,
+      "z": 12732.0
+    },
+    {
+      "name": "LocalOffice_Gorka",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 9503.0,
+      "z": 8805.0
+    },
+    {
+      "name": "LocalOffice_Mogi",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 7562.0,
+      "z": 5149.0
+    },
+    {
+      "name": "LocalOffice_Nadez",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 5906.0,
+      "z": 4844.0
+    },
+    {
+      "name": "LocalOffice_Cherno",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 6607.0,
+      "z": 2418.0
+    },
+    {
+      "name": "LocalOffice_Kozlov",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 4394.0,
+      "z": 4629.0
+    },
+    {
+      "name": "LocalOffice_Komar",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 3676.0,
+      "z": 2501.0
+    },
+    {
+      "name": "LocalOffice_Pavlovo",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 1655.0,
+      "z": 3851.0
+    },
+    {
+      "name": "LocalOffice_Zeleno",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 2854.0,
+      "z": 5282.0
+    },
+    {
+      "name": "LocalOffice_Elektro",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 10212.0,
+      "z": 2295.0
+    },
+    {
+      "name": "LocalOffice_Kamys",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 12155.0,
+      "z": 3514.0
+    },
+    {
+      "name": "LocalOffice_Staroye",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 10106.0,
+      "z": 5457.0
+    },
+    {
+      "name": "LocalOffice_Dolina",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 11217.0,
+      "z": 6564.0
+    },
+    {
+      "name": "LocalOffice_Solnich",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 13383.0,
+      "z": 6225.0
+    },
+    {
+      "name": "LocalOffice_Polana",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 10676.0,
+      "z": 7989.0
+    },
+    {
+      "name": "LocalOffice_Berezino",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 12272.0,
+      "z": 9474.0
+    },
+    {
+      "name": "LocalOffice_Krasno",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 11257.0,
+      "z": 12211.0
+    },
+    {
+      "name": "LocalOffice_Svetlo",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 14013.0,
+      "z": 13335.0
+    },
+    {
+      "name": "LocalOffice_Cpol",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 12110.0,
+      "z": 13779.0
+    },
+    {
+      "name": "LocalOffice_Novo",
+      "type": "LocalOffice",
+      "tier": "local",
+      "x": 11564.0,
+      "z": 14742.0
+    },
+    {
+      "name": "ViewPoint_1",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 567.0,
+      "z": 6997.0
+    },
+    {
+      "name": "ViewPoint_2",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 687.0,
+      "z": 6874.0
+    },
+    {
+      "name": "ViewPoint_3",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 724.0,
+      "z": 6510.0
+    },
+    {
+      "name": "ViewPoint_4",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 298.0,
+      "z": 3460.0
+    },
+    {
+      "name": "ViewPoint_5",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 172.0,
+      "z": 3412.0
+    },
+    {
+      "name": "ViewPoint_6",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 258.0,
+      "z": 3283.0
+    },
+    {
+      "name": "ViewPoint_7",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 322.0,
+      "z": 2697.0
+    },
+    {
+      "name": "ViewPoint_8",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 1671.0,
+      "z": 2211.0
+    },
+    {
+      "name": "ViewPoint_9",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 2915.0,
+      "z": 3995.0
+    },
+    {
+      "name": "ViewPoint_10",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 3371.0,
+      "z": 4551.0
+    },
+    {
+      "name": "ViewPoint_11",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 414.0,
+      "z": 9574.0
+    },
+    {
+      "name": "ViewPoint_12",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 241.0,
+      "z": 11867.0
+    },
+    {
+      "name": "ViewPoint_13",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 1153.0,
+      "z": 12411.0
+    },
+    {
+      "name": "ViewPoint_14",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 2320.0,
+      "z": 13650.0
+    },
+    {
+      "name": "ViewPoint_15",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 4084.0,
+      "z": 14570.0
+    },
+    {
+      "name": "ViewPoint_16",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 4445.0,
+      "z": 15045.0
+    },
+    {
+      "name": "ViewPoint_17",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 4926.0,
+      "z": 14820.0
+    },
+    {
+      "name": "ViewPoint_18",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5172.0,
+      "z": 14841.0
+    },
+    {
+      "name": "ViewPoint_19",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5345.0,
+      "z": 14873.0
+    },
+    {
+      "name": "ViewPoint_20",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5480.0,
+      "z": 14822.0
+    },
+    {
+      "name": "ViewPoint_21",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5692.0,
+      "z": 14771.0
+    },
+    {
+      "name": "ViewPoint_22",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5896.0,
+      "z": 14747.0
+    },
+    {
+      "name": "ViewPoint_23",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 6246.0,
+      "z": 14707.0
+    },
+    {
+      "name": "ViewPoint_24",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 6434.0,
+      "z": 14816.0
+    },
+    {
+      "name": "ViewPoint_25",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 6707.0,
+      "z": 13961.0
+    },
+    {
+      "name": "ViewPoint_26",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 6861.0,
+      "z": 14115.0
+    },
+    {
+      "name": "ViewPoint_27",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 8710.0,
+      "z": 14200.0
+    },
+    {
+      "name": "ViewPoint_28",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 10822.0,
+      "z": 14651.0
+    },
+    {
+      "name": "ViewPoint_29",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11369.0,
+      "z": 15037.0
+    },
+    {
+      "name": "ViewPoint_30",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 13604.0,
+      "z": 14632.0
+    },
+    {
+      "name": "ViewPoint_31",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 13877.0,
+      "z": 14703.0
+    },
+    {
+      "name": "ViewPoint_32",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 14140.0,
+      "z": 15244.0
+    },
+    {
+      "name": "ViewPoint_33",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 13840.0,
+      "z": 13833.0
+    },
+    {
+      "name": "ViewPoint_34",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 14075.0,
+      "z": 13889.0
+    },
+    {
+      "name": "ViewPoint_35",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 14895.0,
+      "z": 13611.0
+    },
+    {
+      "name": "ViewPoint_36",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 14828.0,
+      "z": 13759.0
+    },
+    {
+      "name": "ViewPoint_37",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11982.0,
+      "z": 13388.0
+    },
+    {
+      "name": "ViewPoint_38",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11690.0,
+      "z": 13511.0
+    },
+    {
+      "name": "ViewPoint_39",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11473.0,
+      "z": 13580.0
+    },
+    {
+      "name": "ViewPoint_40",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11376.0,
+      "z": 13661.0
+    },
+    {
+      "name": "ViewPoint_41",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 13937.0,
+      "z": 11250.0
+    },
+    {
+      "name": "ViewPoint_42",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11481.0,
+      "z": 8429.0
+    },
+    {
+      "name": "ViewPoint_43",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 11574.0,
+      "z": 7743.0
+    },
+    {
+      "name": "ViewPoint_44",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 12123.0,
+      "z": 6997.0
+    },
+    {
+      "name": "ViewPoint_45",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 12980.0,
+      "z": 5967.0
+    },
+    {
+      "name": "ViewPoint_46",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 12352.0,
+      "z": 4519.0
+    },
+    {
+      "name": "ViewPoint_47",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 12304.0,
+      "z": 3976.0
+    },
+    {
+      "name": "ViewPoint_48",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 10584.0,
+      "z": 2867.0
+    },
+    {
+      "name": "ViewPoint_49",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 8767.0,
+      "z": 2959.0
+    },
+    {
+      "name": "ViewPoint_50",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 8811.0,
+      "z": 2850.0
+    },
+    {
+      "name": "ViewPoint_51",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 8547.0,
+      "z": 3872.0
+    },
+    {
+      "name": "ViewPoint_52",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 9029.0,
+      "z": 4380.0
+    },
+    {
+      "name": "ViewPoint_53",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 10741.0,
+      "z": 4180.0
+    },
+    {
+      "name": "ViewPoint_54",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 6897.0,
+      "z": 11648.0
+    },
+    {
+      "name": "ViewPoint_55",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5633.0,
+      "z": 6885.0
+    },
+    {
+      "name": "ViewPoint_56",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 1456.0,
+      "z": 9611.0
+    },
+    {
+      "name": "ViewPoint_57",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 1941.0,
+      "z": 6768.0
+    }
+  ]
+}
