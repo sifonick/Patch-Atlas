@@ -1,0 +1,145 @@
+# Patch Atlas Map Exporter
+
+Exports **roads, footpaths, buildings, trees, place names and terrain height** from
+**any** DayZ map: the official ones and community maps (Deer Isle, Namalsk, Banov,
+Esseker, Takistan, Pripyat and so on). It writes them as a **Patch Atlas map pack**,
+which uses the same file formats the website already loads for Chernarus, Livonia,
+Nasdara and Sakhal.
+
+It is made of two parts:
+
+1. **In-game exporter** (`Start-Map-Export.bat`): starts a private, password-protected
+   DayZ Dedicated Server on your PC with the map's mods loaded. A mission script then
+   reads the map from inside the game engine, so the results come from the game itself:
+   * terrain height on a regular grid (`SurfaceY`)
+   * every placed object, with its class, model, exact position, rotation and model bounds
+   * the ground surface under every point (`SurfaceGetType` / `SurfaceGetType3D` /
+     `SurfaceRoadY`). Wherever a road, path, bridge or pavement is found, that area is
+     resampled at **1 m**
+   * place names from the map's `CfgWorlds <world> Names` config
+2. **Pack builder** (`Build-Atlas-Pack.bat` / `build_atlas_pack.py`): turns that raw
+   export into website files and a zip that can be shared.
+
+The server has no economy, so the export contains no loot, zombies, animals or vehicles,
+only what the map maker placed. Nothing is uploaded anywhere, and the server is password
+protected and shut down when the export finishes.
+
+## Requirements
+
+* Windows with **DayZ Server** (Steam > Library > Tools > "DayZ Server", free with DayZ)
+* The map's mod folders, plus any mods it depends on (usually `@CF`, sometimes building packs)
+* **Python 3** with numpy and Pillow (`py -3 -m pip install numpy pillow`).
+  `Build-Atlas-Pack.bat` installs them if they're missing.
+
+## Export a map
+
+1. Put the map's mod folders where the server can find them. Either copy or link them
+   into the DayZ Server folder, or give their full paths. Workshop downloads are in
+   `...\steamapps\workshop\content\221100\<id>` and in the DayZ game folder as `!Workshop\@Name`.
+2. Find the **world name**: the part after the dot in the map's mission folder name.
+
+   | Mission folder | World name |
+   | --- | --- |
+   | `dayzOffline.chernarusplus` | `chernarusplus` |
+   | `dayzOffline.enoch` | `enoch` |
+   | `empty.deerisle` | `deerisle` |
+   | `regular.namalsk` | `namalsk` |
+
+3. Double-click `Start-Map-Export.bat` and answer the two questions, or run it with arguments:
+
+   ```bat
+   Start-Map-Export.bat -World deerisle -Mods "@CF;@DeerIsle" -MapName "Deer Isle"
+   Start-Map-Export.bat -World namalsk -Mods "@CF;D:\Mods\@Namalsk Island;D:\Mods\@Namalsk Survival"
+   Start-Map-Export.bat -World chernarusplus -HeightSpacing 2
+   ```
+
+   | Option | Default | Meaning |
+   | --- | --- | --- |
+   | `-World` | asked | terrain world name |
+   | `-Mods` | asked | mods to load, separated by `;` (relative to the server folder, or full paths) |
+   | `-MapId` / `-MapName` | world name | id used in file names, and the display name |
+   | `-HeightSpacing` | 4 | terrain grid spacing in metres (2 = 4x the samples) |
+   | `-CoarseSpacing` | 4 | surface scan spacing. Use 2 on maps with many very narrow paths |
+   | `-ServerFolder` | auto | folder containing `DayZServer_x64.exe` |
+   | `-OutputFolder` | `Exports` | where results go |
+   | `-NoBuild` | | export only, skip the pack builder |
+   | `-Tiles` | | also build the raster tiles (`--tiles` works too); without it the pack has no base map |
+
+   The console shows progress. A 16 km map takes a few hours, mostly the surface pass.
+   It is safe to stop: run it again and it continues from the last finished pass
+   (heights, then objects, then surfaces).
+
+4. When it's done, the pack builder runs on its own and writes
+   `Exports\<world>\PatchAtlas-<id>-pack.zip`.
+
+To rebuild a pack (for example with different rules, or with raster tiles):
+
+```bat
+Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle"
+```
+
+## What's in a pack
+
+| File | Contents |
+| --- | --- |
+| `pack.json` | map id, name, size, counts, file list, the rules used |
+| `report.txt` | surfaces found and how they were classified, building categories, models without photos |
+| `data/buildings/<id>_buildings.json` | building footprints in the official-map schema: `footprintXZ`, `category`, `categoryColors`, `imagePath` (a Patch Atlas photo when the model is known) |
+| `data/roads/<id>_smooth.json` | vehicle roads as world-metre polylines, same schema and style as `nasdara_smooth.json`, plus a `pathClasses` array (`paved` / `gravel` / `dirt`) |
+| `data/roads/<id>_footpaths_smooth.json` | footpaths and trails, same schema, with a thinner dashed style |
+| `data/trees/<id>_trees.json`, `data/trees/<id>/index.json` + chunks | every tree and bush, `[X, Z, modelId]`, in the same 16 x 16 chunk layout |
+| `data/labels/<id>_labels.json` | place names with type and tier (major / minor / village / local) |
+| `data/objects/<id>_objects.json.gz` | every placed object (walls, fences, props, rocks too), for future layers |
+| `maps/<id>/elevation/terrain/{z}/{x}/{y}.png` | Terrarium height tiles, same as the existing `elevation` folders |
+| `maps/<id>/elevation/hillshade/...`, `tile-settings.json` | hillshade overlay and its settings |
+| `maps/<id>/elevation/<id>_height16.png` | full-resolution 16-bit heightmap (range in `tile-settings.json`) |
+| with `--tiles`: `maps/atlas/tiles/<id>/{topo,roads,buildings}/...` | 256 px XYZ tiles z0-6: a relief and land-cover base map (custom maps have no satellite layer), plus road and building overlays |
+| with `--tiles`: `maps/atlas/tile-manifest-<id>.json` | the tile-manifest entry for those layers |
+
+Coordinates match the rest of the repo: DayZ metres, X east, Z north, origin south-west;
+image Y = worldSize - Z.
+
+## Adding a pack to the site
+
+The pack's folders mirror this repository. Either unzip it into the repo root, or let the
+builder do it:
+
+```bat
+py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-Mod-Teamhub"
+```
+
+`--install` copies the files and adds the map to `data/buildings/index.json` and
+`maps/atlas/tile-manifest.json`. After adding raster tiles, rebuild the blank-tile list
+(`python tools/make-empty-tiles.py`) as described in `maps/atlas/README.md`.
+
+## Accuracy, and tuning
+
+* **Buildings and trees** are exact: the game's own position, rotation and model bounds,
+  to the centimetre.
+* **Terrain** is the game's own surface height at each grid point. 4 m matches the existing
+  official-map tiles, and 2 m is finer than most terrain meshes.
+* **Roads and footpaths** come from surfaces detected at 1 m, plus road and bridge objects.
+  They are traced to centrelines, simplified and smoothed. In a test against the repo's
+  own Nasdara road data, 97% of the road length was recovered, with a median position
+  error of about 0.5 m. Roads narrower than 3.5 m become footpaths, as does anything on a
+  path-like surface. Car parks, squares and runways wider than 24 m are left out of the
+  road lines.
+* Every map names its surfaces differently. Read `report.txt` after the first build. If a
+  surface was put in the wrong class, copy `atlas-rules.example.json` next to the export
+  as `atlas-rules.json`, adjust the patterns and run `Build-Atlas-Pack.bat` again. You
+  don't need to export again.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `Start-Map-Export.bat`, `Export-Map.ps1` | launcher: temporary mission, server start, progress, clean-up |
+| `mission-template.c` | the in-game exporter (Enforce Script) |
+| `Build-Atlas-Pack.bat`, `build_atlas_pack.py` | pack builder |
+| `known_models.json` | model to category and photo lookup, built from the official-map data and the Object Finder catalogue (`make_known_models.py` rebuilds it) |
+| `atlas-rules.example.json` | classification rules you can override |
+| `tests/make_synthetic_export.py` | creates a fake export from the repo's Nasdara data, to test the builder without DayZ |
+
+This tool is not affiliated with or authorized by Bohemia Interactive a.s. Map packs
+contain data that the game reports about the map. Share packs of community maps only with
+the map author's permission.
