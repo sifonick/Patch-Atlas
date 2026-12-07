@@ -119,7 +119,9 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 * **Terrain** is the game's own surface height at each grid point. 4 m matches the existing
   official-map tiles, and 2 m is finer than most terrain meshes.
 * **Roads and footpaths** come from surfaces detected at 1 m, plus road and bridge objects.
-  They are traced to centrelines, simplified and smoothed. In a test against the repo's
+  They are traced to centrelines, simplified and smoothed, and then `road_joins.py` joins
+  ends that stop short of each other at junctions or across short breaks in the surface
+  (bridges, culverts, buildings), so the lines meet. In a test against the repo's
   own Nasdara road data, 97% of the road length was recovered, with a median position
   error of about 0.5 m. Roads narrower than 3.5 m become footpaths, as does anything on a
   path-like surface. Car parks, squares and runways wider than 24 m are left out of the
@@ -133,6 +135,7 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 
 | File | Purpose |
 | --- | --- |
+| `road_joins.py` | joins road and footpath ends that stop short (run by the builder; can also fix an existing pack's road files: `py -3 road_joins.py <roads.json> <footpaths.json> --in-place`) |
 | `Start-Map-Export.bat`, `Export-Map.ps1` | launcher: temporary mission, server start, progress, clean-up |
 | `mission-template.c` | the in-game exporter (Enforce Script) |
 | `Build-Atlas-Pack.bat`, `build_atlas_pack.py` | pack builder |
