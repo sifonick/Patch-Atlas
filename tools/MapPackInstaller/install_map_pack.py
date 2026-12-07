@@ -39,7 +39,7 @@ import sys
 import zipfile
 
 SCHEMA = "PatchAtlasMapPack/1"
-KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_UNPACKED = 4 * 1024 ** 3  # refuse zip bombs: 4 GB unpacked at most
 
 

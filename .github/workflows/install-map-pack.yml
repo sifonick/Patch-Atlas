@@ -60,7 +60,7 @@ jobs:
         run: |
           key="$MAP_KEY"
           if [ -z "$key" ]; then key=$(printf '%s' "$MAP_NAME" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9'); fi
-          if ! printf '%s' "$key" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,39}$'; then
+          if ! printf '%s' "$key" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,63}$'; then
             echo "::error::Invalid map key '$key'"; exit 1
           fi
           echo "key=$key" >> "$GITHUB_OUTPUT"

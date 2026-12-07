@@ -15,7 +15,11 @@ py -3 tools\MapPackInstaller\install_map_pack.py PatchAtlas-deerisle-pack.zip --
 py -3 tools\MapPackInstaller\install_map_pack.py PatchAtlas-deerisle-pack.zip --map-name "Custom Map 1" --result result.json
 ```
 
-`--map-name` is the map's name on the website. The files go under the website's key for
+`--map-name` is the map's name on the website. The website passes `--key` itself: the plain key for
+the platform owner, and the key plus `-<community id>` for a community admin, so communities never
+overwrite each other's maps.
+
+`--map-name` (by hand) The files go under the website's key for
 that name (lower case, letters and digits: `Custom Map 1` -> `custommap1`), because the
 map page looks files up by that key. `--key` sets it directly. `--dry-run` only checks the
 pack. A pack split into parts can be given as several files, in order.
