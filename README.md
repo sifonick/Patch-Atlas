@@ -8,7 +8,7 @@ map and object files from.
 
 | What | Served from |
 | --- | --- |
-| Per-map tiles in `maps/<map>/` and everything in `data/` | GitHub Pages, published by `.github/workflows/pages.yml` (`https://sifonick.github.io/DayZ-Mod-Teamhub/...`) |
+| Per-map tiles in `maps/<map>/` and everything in `data/` | GitHub Pages, published by `.github/workflows/pages.yml` (`https://sifonick.github.io/Patch-Atlas/...`) |
 | `maps/atlas/` tile set and `assets/` images | raw.githubusercontent.com or jsDelivr (too big for Pages) |
 
 The whole repository is about 5 GB, which is over the 1 GB Pages limit, so the Pages workflow uploads

@@ -14,7 +14,7 @@ BASE = Path(__file__).resolve().parent
 PLAN = BASE / "queues.json"
 JOB = hashlib.sha256(PLAN.read_bytes()).hexdigest()[:16]
 QUEUES = json.loads(PLAN.read_bytes())
-PROJECT = Path(r"C:\Github Projects\DayZ Map Tile Project")
+PROJECT = Path(r"C:\Github Projects\Patch Atlas")
 BATCH = 100
 
 
@@ -224,6 +224,6 @@ if __name__=="__main__":
     parser.add_argument("action",choices=["1","2","merge"])
     args=parser.parse_args()
     if args.action=="merge":
-        merge(find_folder([PROJECT,BASE,BASE.parent],["tools/object-search/studio/capture.py"],"DayZ Map Tile Project"))
+        merge(find_folder([PROJECT,BASE,BASE.parent],["tools/object-search/studio/capture.py"],"Patch Atlas"))
     else:
         worker(int(args.action))
