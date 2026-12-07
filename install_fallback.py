@@ -1,7 +1,7 @@
 from pathlib import Path
 import os, re, subprocess, tempfile
 
-ROOT = Path(r"C:\Github Projects\DayZ Map Tile Project")
+ROOT = Path(r"C:\Github Projects\Patch Atlas")
 MISSION = Path("missions/PAStudio.pa_studio/init.c")
 STEAM = Path(r"C:\Program Files (x86)\Steam\steamapps\common\DayZ\@PatchAtlas_Studio")
 STAMP = "Patch Atlas class fallback v1"
