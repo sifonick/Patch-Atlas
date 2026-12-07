@@ -75,6 +75,17 @@ DEFAULT_RULES = {
     "areaMinWidth": 24,
     # Objects whose model path matches become road surface too (bridges, placed asphalt).
     "roadObjects": "/roads?/|bridge|asf\\d|asphalt|sidewalk|/runway|_road_|road_|highway|crossroad",
+    # Road piece models -> road class, first match wins. The game reports most road
+    # surfaces as plain asphalt, so the road pieces themselves say what kind of road
+    # it is (DayZ: asf1 main road, asf2/asf3/city paved, grav gravel, mud dirt track,
+    # path_* footpath). Pieces matching none keep the surface's class (or paved).
+    "roadObjectClasses": [
+        ["/asf1_|highway", "main"],
+        ["/asf\\d|/city|/kr_|asphalt|/runway|bridge", "paved"],
+        ["/grav", "gravel"],
+        ["/mud|dirt_road|/dirt", "dirt"],
+        ["/path_|trail", "path"]
+    ],
     "roadObjectsExclude": "sign|barrier|guard|rail_?(?!way)|lamp|pole|cone|block|marker|bollard|kerb_stone|tunnel_entrance|fence|wall|light|bench|bus_?stop|post",
     # Buildings: model paths kept / dropped (known vanilla models use their known category first).
     "buildingInclude": "/structures[^/]*/|/buildings?/|/houses?/|land_",
@@ -629,8 +640,8 @@ def build_roads(exp, rules, road_objs, buildings, report):
     n = math.ceil(size / spacing)
     nblk = math.ceil(size / (per * spacing))
 
-    # surface id -> class index: 0 none, 1 paved, 2 gravel, 3 dirt, 4 path
-    cls_names = ["none", "paved", "gravel", "dirt", "path"]
+    # surface id -> class index: 0 none, 1 paved, 2 gravel, 3 dirt, 4 path, 5 main road
+    cls_names = ["none", "paved", "gravel", "dirt", "path", "main"]
     lut = np.zeros(max(names) + 1 if names else 1, dtype=np.uint8)
     surf_report = {}
     for i, nm in names.items():
@@ -653,17 +664,31 @@ def build_roads(exp, rules, road_objs, buildings, report):
         sub = lut[np.minimum(arr, len(lut) - 1)]
         cls[r0:r0 + per, c0:c0 + per] = sub[:max(0, min(per, n - r0)), :max(0, min(per, n - c0))]
 
-    # Road objects (bridges, placed asphalt) drawn as paved.
+    # Road objects (road pieces, bridges, placed asphalt). A piece whose model says
+    # what kind of road it is (roadObjectClasses) sets that class, over the surface's;
+    # other pieces fill only where no surface was found, as paved.
     if road_objs:
+        obj_rules = [(re.compile(pat, re.I), cls_names.index(c)) for pat, c in rules.get("roadObjectClasses", [])
+                     if c in cls_names]
         img = Image.fromarray(np.zeros((n, n), np.uint8))
         draw = ImageDraw.Draw(img)
+        by_cls = {}
+        # wide classes first, so a footpath or track crossing a road does not cut it
+        order = {4: 0, 3: 1, 2: 2, 1: 3, 5: 4, 255: 5}
+        typed = []
         for o in road_objs:
             minx, miny, minz, maxx, maxy, maxz = o["bounds"]
             if (maxx - minx) < 1.2 or (maxz - minz) < 1.2 or (maxy - miny) > 25:
                 continue
-            draw.polygon([((x / spacing) - 0.5, ((size - z) / spacing) - 0.5) for x, z in footprint(o)], fill=1)
+            c = next((v for r, v in obj_rules if r.search(o["model"])), 255)
+            typed.append((order[c], c, o))
+            by_cls[cls_names[c] if c != 255 else "untyped"] = by_cls.get(cls_names[c] if c != 255 else "untyped", 0) + 1
+        for _, c, o in sorted(typed, key=lambda t: t[0]):
+            draw.polygon([((x / spacing) - 0.5, ((size - z) / spacing) - 0.5) for x, z in footprint(o)], fill=c)
         objmask = np.asarray(img, dtype=np.uint8)
-        cls = np.where((objmask > 0) & (cls == 0), 1, cls).astype(np.uint8)
+        cls = np.where((objmask > 0) & (objmask < 255), objmask,
+                       np.where((objmask == 255) & (cls == 0), 1, cls)).astype(np.uint8)
+        report.append("Road pieces by kind: " + ", ".join(f"{k} {v}" for k, v in sorted(by_cls.items())))
         del img, objmask
 
     # Building floors are not roads.
@@ -757,7 +782,7 @@ def roads_json(name, size, paths, style, classes=None):
          "geometry": "LineString", "paths": paths, "style": style}
     if classes is not None:
         d["pathClasses"] = classes
-        d["pathClassValues"] = {"paved": "asphalt/concrete", "gravel": "gravel", "dirt": "dirt track"}
+        d["pathClassValues"] = {"main": "main road", "paved": "asphalt/concrete", "gravel": "gravel", "dirt": "dirt track"}
     return d
 
 
