@@ -59,5 +59,6 @@
     ]
   ],
   "vanillaUsesOfficialFilter": true,
+  "undergrowth": "bush|shrub|hedge|/b_[a-z]|stump|fallen|/cutted|_cut[._]|/d_[a-z]|/clutter/|/p_[a-z]|grass|reed|fern|flower|nettle|log_",
   "treesExclude": "xmas|christmas|/gear/"
 }

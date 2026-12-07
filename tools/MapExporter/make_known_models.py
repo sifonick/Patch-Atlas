@@ -44,12 +44,28 @@ def main():
             if b.get("imagePath"):
                 k["img"] = b["imagePath"]
 
+    # Tree layer: the official tree files list every plant model found, but only
+    # standing trees were kept (bushes, stumps, fallen trees, reeds and some small
+    # trees have no rows). 1 = in the tree layer on some official map, 0 = never.
+    tree_layer = {}
+    for name in ("chernarus", "livonia", "sakhal", "nasdara"):
+        p = os.path.join(REPO, "data", "trees", f"{name}_trees.json")
+        if not os.path.exists(p):
+            continue
+        with open(p, encoding="utf-8") as f:
+            t = json.load(f)
+        used = {r[2] for r in t["trees"]}
+        for k, m in t["models"].items():
+            m = norm(m)
+            tree_layer[m] = max(tree_layer.get(m, 0), 1 if int(k) in used else 0)
+
     # compact: [buildingCategory|null, imagePath|null, catalogueCategory|null, sub|null]
     out = {m: [v.get("building"), v.get("img"), v.get("cat"), v.get("sub")] for m, v in sorted(known.items())}
     path = os.path.join(HERE, "known_models.json")
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"fields": ["building", "imagePath", "category", "sub"], "models": out}, f, separators=(",", ":"))
-    print(f"{len(out)} models -> {path}")
+        json.dump({"fields": ["building", "imagePath", "category", "sub"], "models": out,
+                   "treeLayer": dict(sorted(tree_layer.items()))}, f, separators=(",", ":"))
+    print(f"{len(out)} models, {len(tree_layer)} plant models -> {path}")
 
 
 if __name__ == "__main__":

@@ -46,11 +46,32 @@ def main():
     print("\n== Buildings")
     nb = load(pack, "data", "buildings", f"{pid}_buildings.json")["buildings"]
     ob = load(REPO, "data", "buildings", f"{world}_buildings.json")["buildings"]
-    okeys = {(round(b["x"]), round(b["z"]), b["model"].lower()) for b in ob}
-    nkeys = {(round(b["x"]), round(b["z"]), b["model"].lower()) for b in nb}
-    print(f"pack {len(nb)}  repo {len(ob)}  same model and position {len(okeys & nkeys)}")
-    for label, keys in (("only in pack", nkeys - okeys), ("only in repo", okeys - nkeys)):
-        c = collections.Counter(k[2] for k in keys)
+    # same model within 1.5 m counts as the same building (rounding can differ by a few cm)
+    grid = collections.defaultdict(list)
+    for b in ob:
+        grid[(b["model"].lower(), int(b["x"] // 10), int(b["z"] // 10))].append(b)
+    used = set()
+    only_pack = collections.Counter()
+    for b in nb:
+        m, gx, gz = b["model"].lower(), int(b["x"] // 10), int(b["z"] // 10)
+        hit = None
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for c in grid.get((m, gx + dx, gz + dz), ()):
+                    if id(c) not in used and abs(c["x"] - b["x"]) < 1.5 and abs(c["z"] - b["z"]) < 1.5:
+                        hit = c
+                        break
+                if hit:
+                    break
+            if hit:
+                break
+        if hit:
+            used.add(id(hit))
+        else:
+            only_pack[m] += 1
+    only_repo = collections.Counter(b["model"].lower() for b in ob if id(b) not in used)
+    print(f"pack {len(nb)}  repo {len(ob)}  same model within 1.5 m {len(used)}")
+    for label, c in (("only in pack", only_pack), ("only in repo", only_repo)):
         if c:
             print(f"  {label}: " + ", ".join(f"{m} x{n}" for m, n in c.most_common(8)))
 

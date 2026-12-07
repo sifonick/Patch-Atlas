@@ -96,6 +96,8 @@ DEFAULT_RULES = {
     # data are not buildings (tanks, pipes, sheds-as-props ...). false = judge them by path.
     "vanillaUsesOfficialFilter": True,
     "bushes": "/bush/|/bushes/|/b_[a-z]",
+    # plants that never go in the tree layer (they go to <id>_bushes.json instead)
+    "undergrowth": "bush|shrub|hedge|/b_[a-z]|stump|fallen|/cutted|_cut[._]|/d_[a-z]|/clutter/|/p_[a-z]|grass|reed|fern|flower|nettle|log_",
     # Bare-terrain surfaces ("T:" codes) -> land cover colour on the topo base.
     "landcover": [
         ["forest|conifer|leaf|needle|wood|mulch", "forest", "#6f8f55"],
@@ -292,10 +294,13 @@ class Export:
 class Known:
     def __init__(self):
         self.models = {}
+        self.tree_layer = {}
         p = os.path.join(HERE, "known_models.json")
         if os.path.exists(p):
             with open(p, encoding="utf-8") as f:
-                self.models = json.load(f)["models"]
+                data = json.load(f)
+            self.models = data["models"]
+            self.tree_layer = data.get("treeLayer", {})
 
     def get(self, model):
         return self.models.get(model) or self.models.get(model.split("/", 1)[-1] if model.startswith("dz/") else "dz/" + model)
@@ -312,7 +317,8 @@ def footprint(o):
 
 
 def classify_objects(objs, rules, known):
-    buildings, trees, road_objs = [], [], []
+    buildings, trees, bushes, road_objs = [], [], [], []
+    under_re = re.compile(rules["undergrowth"])
     inc = re.compile(rules["buildingInclude"])
     exc = re.compile(rules["buildingExclude"])
     tree_re = re.compile(rules["trees"])
@@ -326,11 +332,14 @@ def classify_objects(objs, rules, known):
         sub = (k[3] or "") if k else ""
         if dead_re.search(m):
             continue
-        if "T" in o["flags"] or tree_re.search(m) or sub == "Trees":
-            trees.append(o)
-            continue
-        if "B" in o["flags"] or bush_re.search(m) or sub == "Bushes":
-            trees.append(o)
+        is_plant = ("T" in o["flags"] or "B" in o["flags"] or tree_re.search(m) or bush_re.search(m)
+                    or under_re.search(m) and "/plants" in m or sub in ("Trees", "Bushes", "Fallen trees & stumps"))
+        if is_plant:
+            # Standing trees only, like the official tree data. Known models follow
+            # the official files; others are judged by their model path.
+            layer = known.tree_layer.get(m)
+            standing = bool(layer) if layer is not None else not under_re.search(m)
+            (trees if standing else bushes).append(o)
             continue
         if (road_re.search(m) and not road_exc.search(m)) or (sub == "Roads & bridges" and not road_exc.search(m)):
             road_objs.append(o)
@@ -347,7 +356,7 @@ def classify_objects(objs, rules, known):
                 continue  # small props and flat pieces
             category = first_match(rules["buildingCategories"], m + " " + o["class"].lower(), "other")
         buildings.append((o, category, k[1] if k else None))
-    return buildings, trees, road_objs
+    return buildings, trees, bushes, road_objs
 
 
 def build_buildings(map_id, map_name, size, buildings, rules):
@@ -1013,10 +1022,13 @@ def main():
     if exp.has("objects.done.txt"):
         log("Objects: reading")
         objs = exp.objects()
-        buildings, trees, road_objs = classify_objects(objs, rules, known)
+        buildings, trees, bushes, road_objs = classify_objects(objs, rules, known)
         bj = build_buildings(map_id, map_name, exp.size, buildings, rules)
         write_json(os.path.join(out, "data", "buildings", f"{map_id}_buildings.json"), bj)
         full, index, chunks = build_trees(map_id, exp.size, trees)
+        bfull, _, _ = build_trees(map_id, exp.size, bushes)
+        bfull["note"] = "Bushes, stumps, fallen trees and small plants: everything left out of the tree layer."
+        write_json(os.path.join(out, "data", "trees", f"{map_id}_bushes.json"), bfull)
         write_json(os.path.join(out, "data", "trees", f"{map_id}_trees.json"), full)
         write_json(os.path.join(out, "data", "trees", map_id, "index.json"), index)
         for (cx, cy), rows in chunks.items():
@@ -1034,13 +1046,14 @@ def main():
         pack["files"].update({"buildings": f"data/buildings/{map_id}_buildings.json",
                               "trees": f"data/trees/{map_id}_trees.json",
                               "treeChunks": f"data/trees/{map_id}/index.json",
+                              "bushes": f"data/trees/{map_id}_bushes.json",
                               "objects": f"data/objects/{map_id}_objects.json.gz"})
         pack["counts"].update({"objects": len(objs), "buildings": len(bj["buildings"]), "buildingsWithPhoto": with_photo,
-                               "trees": len(trees), "roadObjects": len(road_objs)})
+                               "trees": len(trees), "bushes": len(bushes), "roadObjects": len(road_objs)})
         if exp.duplicates:
             report.append(f"Removed {exp.duplicates} duplicate object records (same model at the same position).")
         report.append(f"Objects: {len(objs)} placed objects; {len(bj['buildings'])} buildings ({with_photo} with photos), "
-                      f"{len(trees)} trees and bushes, {len(road_objs)} road/bridge pieces.")
+                      f"{len(trees)} standing trees, {len(bushes)} bushes/stumps/undergrowth, {len(road_objs)} road/bridge pieces.")
         report.append("Buildings by category: " + ", ".join(f"{k} {v}" for k, v in sorted(cats.items())))
         unknown = {}
         for o, cat, img in buildings:
