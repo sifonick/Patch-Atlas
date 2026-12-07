@@ -1,6 +1,6 @@
 """Build the AI search data (embeddings.bin + embeddings.json) for the object search.
 
-Run from the root of the DayZ-Mod-Teamhub repo, after build_catalogue.py:
+Run from the root of the Patch-Atlas repo, after build_catalogue.py:
 
     pip install torch transformers pillow
     python tools/object-search/build_embeddings.py

@@ -1,6 +1,6 @@
 """Give every map object a class name you can use in the DayZ Editor.
 
-Run from the root of the DayZ-Mod-Teamhub repo:
+Run from the root of the Patch-Atlas repo:
 
     python tools/object-search/class-pack/make_class_pack.py [path/to/pa_model_classes.txt]
 

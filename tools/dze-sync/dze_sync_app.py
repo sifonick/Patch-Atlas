@@ -242,7 +242,7 @@ def schedule_exists():
 # ---------------------------------------------------------------- updates
 # GitHub builds the .exe whenever a new VERSION is pushed (tools/dze-sync/release.py) and keeps the
 # newest on the "dze-sync" release, with version.json describing it.
-REPO = "sifonick/DayZ-Mod-Teamhub"
+REPO = "sifonick/Patch-Atlas"
 UPDATE_URL = os.environ.get("PA_DZE_UPDATE_URL",
                             f"https://github.com/{REPO}/releases/download/dze-sync/version.json")
 CHECK_EVERY = 3 * 3600          # background syncs look for an update at most this often
