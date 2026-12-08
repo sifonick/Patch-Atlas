@@ -224,6 +224,7 @@ class Progress:
         (re.compile(r"Satellite: looking"), 4, 0.80),
         (re.compile(r"Satellite: row (\d+)/(\d+)"), 4, "sat"),
         (re.compile(r"Satellite: zoom (\d+) done"), 4, 0.95),
+        (re.compile(r"Satellite upscale: (\d+)/(\d+) blocks"), 4, "upscale"),
         (re.compile(r"Pack: .+\.zip"), 4, 0.98),
         (re.compile(r"^\s*(\[[\d:]+\]\s*)?Done\.\s*$"), 4, 1.0),
     ]
@@ -249,6 +250,8 @@ class Progress:
                 f = 0.2 + 0.25 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how == "zoom":
                 f = 0.55 + 0.25 * (int(m.group(1)) + 1) / 7.0
+            elif how == "upscale":
+                f = 0.95 + 0.03 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how == "sat":
                 f = 0.80 + 0.14 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how is None:
@@ -457,6 +460,13 @@ class App:
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
                        highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
         self.label(b, "Crisper roads and edges. It can't add detail the map doesn't have.", 9, MUTED).pack(anchor="w", padx=(48, 0))
+        self.sat_upscale = tk.BooleanVar()
+        tk.Checkbutton(b, text="AI upscale the satellite image (extra zoom level)", variable=self.sat_upscale, font=self.FS(10),
+                       bg=SURFACE, fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
+                       highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
+        self.label(b, "Real-ESRGAN on any AMD, NVIDIA or Intel graphics card. The extra detail is made up by AI, "
+                      "not from the map. About 300 MB more and 10-40 min for a 16 km map.", 9, MUTED,
+                   wraplength=420, justify="left").pack(anchor="w", padx=(48, 0))
         row = tk.Frame(b, bg=SURFACE)
         row.pack(fill="x", pady=(10, 0))
         self.label(row, "Save to", semi=True).pack(side="left", padx=(0, 12))
@@ -553,6 +563,7 @@ class App:
         self.map_name.set(c.get("map_name", ""))
         self.tiles.set(bool(c.get("tiles", True)))
         self.sat_sharpen.set(bool(c.get("sat_sharpen", False)))
+        self.sat_upscale.set(bool(c.get("sat_upscale", False)))
         self.out.set(c.get("out") or str(TOOL / "Exports"))
         self.height_spacing.set(str(c.get("height_spacing", 4)))
         self.port.set(str(c.get("port", 2462)))
@@ -563,7 +574,7 @@ class App:
 
     def remember(self):
         self.cfg.update(server=self.server.get().strip(), world=self.world.get().strip(), map_name=self.map_name.get().strip(),
-                        tiles=self.tiles.get(), sat_sharpen=self.sat_sharpen.get(), out=self.out.get().strip(), mods=self.mods,
+                        tiles=self.tiles.get(), sat_sharpen=self.sat_sharpen.get(), sat_upscale=self.sat_upscale.get(), out=self.out.get().strip(), mods=self.mods,
                         height_spacing=self.height_spacing.get(), port=self.port.get().strip(),
                         auto_world=self.auto_world, auto_name=self.auto_name)
         save_settings(self.cfg)
@@ -767,6 +778,8 @@ class App:
             args.append("-Tiles")
             if self.sat_sharpen.get():
                 args.append("-SatSharpen")
+            if self.sat_upscale.get():
+                args.append("-SatUpscale")
         test = os.environ.get("PA_EXPORTER_TEST_CMD")
         if test:
             return json.loads(test) + args

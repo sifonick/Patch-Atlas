@@ -86,7 +86,8 @@ Settings are remembered in `%APPDATA%\PatchAtlas\MapExporter`.
    | `-ServerFolder` | auto | folder containing `DayZServer_x64.exe` |
    | `-OutputFolder` | `Exports` | where results go |
    | `-NoBuild` | | export only, skip the pack builder |
-   | `-Tiles` | | also build the raster tiles, including the map's satellite image (`--tiles` works too); without it the pack has no base map |
+   | `-SatUpscale` | | with `-Tiles`: add an AI-upscaled satellite zoom level (see below) |
+| `-Tiles` | | also build the raster tiles, including the map's satellite image (`--tiles` works too); without it the pack has no base map |
 
    The console shows progress. A 16 km map takes a few hours, mostly the surface pass.
    It is safe to stop: run it again and it continues from the last finished pass
@@ -129,6 +130,23 @@ all read in plain Python, nothing else to install), cuts away the overlaps and w
 * Detail is capped by the map's own texture: the report gives its metres per pixel. At 1 m/px, zoom 6
   already shows every pixel of a 16 km map.
 * A satellite layer adds roughly 70 to 130 MB to a 16 km map's pack.
+
+### Optional AI upscaling (`--sat-upscale`)
+
+`--sat-upscale` (*AI upscale the satellite image* in the app, `-SatUpscale` for Export-Map.ps1) adds
+one more satellite zoom level (zoom 7 by default) made by **Real-ESRGAN** (`realesrgan-x4plus`) through
+`realesrgan-ncnn-vulkan`. It runs on any Vulkan graphics card, AMD, NVIDIA or Intel, with no CUDA or
+Python packages needed. On Windows it is downloaded once (about 47 MB, checksum checked) into
+`upscaler\` next to this tool; elsewhere put the program there or pass `--upscaler <path>`.
+
+* **The extra detail is AI-generated.** It looks sharper, but it is invented by the model, not taken
+  from the map. The report and the tile manifest (`aiUpscaled`) say so.
+* Cost for a 16 km map: 16,384 more tiles, about 250 to 350 MB, and 10 to 40 minutes on a mid-range GPU.
+* Tiles are upscaled in overlapping 1024 px blocks, so there are no seams between tiles.
+* If no Vulkan GPU can run it (or the download fails), the step is skipped and the pack keeps its
+  normal satellite tiles. To add it to a pack you already built:
+  `py -3 sat_upscale.py "Exports\deerisle\pack\maps\atlas\tiles\deerisle"`, then re-zip and set
+  the sat layer's `maxNativeZoom` to 7 in its tile-manifest file (simpler: rebuild with `--sat-upscale`).
 
 ## What's in a pack
 
