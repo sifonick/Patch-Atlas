@@ -85,7 +85,7 @@ Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle"
 | `pack.json` | map id, name, size, counts, file list, the rules used |
 | `report.txt` | surfaces found and how they were classified, building categories, models without photos |
 | `data/buildings/<id>_buildings.json` | building footprints in the official-map schema: `footprintXZ`, `category`, `categoryColors`, `imagePath` (a Patch Atlas photo when the model is known) |
-| `data/roads/<id>_smooth.json` | vehicle roads as world-metre polylines, same schema and style as `nasdara_smooth.json`, plus a `pathClasses` array (`paved` / `gravel` / `dirt`) |
+| `data/roads/<id>_smooth.json` | vehicle roads as world-metre polylines, same schema and style as `nasdara_smooth.json`, plus a `pathClasses` array (`main` / `paved` / `gravel` / `dirt`) |
 | `data/roads/<id>_footpaths_smooth.json` | footpaths and trails, same schema, with a thinner dashed style |
 | `data/trees/<id>_trees.json`, `data/trees/<id>/index.json` + chunks | every tree and bush, `[X, Z, modelId]`, in the same 16 x 16 chunk layout |
 | `data/labels/<id>_labels.json` | place names with type and tier (major / minor / village / local) |
@@ -118,14 +118,25 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
   to the centimetre.
 * **Terrain** is the game's own surface height at each grid point. 4 m matches the existing
   official-map tiles, and 2 m is finer than most terrain meshes.
-* **Roads and footpaths** come from surfaces detected at 1 m, plus road and bridge objects.
-  They are traced to centrelines, simplified and smoothed, and then `road_joins.py` joins
-  ends that stop short of each other at junctions or across short breaks in the surface
-  (bridges, culverts, buildings), so the lines meet. In a test against the repo's
-  own Nasdara road data, 97% of the road length was recovered, with a median position
-  error of about 0.5 m. Roads narrower than 3.5 m become footpaths, as does anything on a
-  path-like surface. Car parks, squares and runways wider than 24 m are left out of the
-  road lines.
+* **Roads and footpaths** are built from the game's own road pieces (`road_pieces.py`)
+  when the map has them. Every straight, curve, end cap and crossroads in the export has
+  an exact position and heading, so the pieces are joined end to end into lines that
+  follow the road exactly, with the road type from the piece's model (`asf1` main road,
+  `asf2`/`asf3`/`city` paved, `grav` gravel, `mud` dirt track, `path_*` footpath).
+  Where each piece's ends are is measured from the map itself, so it works for any map
+  and any road set, mods included. Footpath pieces are laid loosely, so they are drawn and
+  traced into one line instead. Loose ends are then carried on to the road they point at
+  (side streets often stop at the edge of the road they meet). On Chernarus 99% of piece
+  ends meet a neighbour.
+* Last, `road_tidy.py` takes out spikes where a line turns back on itself, little loops at
+  junctions, ends that run a few metres past a junction, and tiny stubs. It also works on
+  road files made some other way: `python road_tidy.py <roads.json> --in-place --gentle`
+  (gentle only takes out spikes and junction loops).
+* Maps with few or no road pieces (under `roadPiecesMinKm`, 20 km) fall back to tracing
+  roads from the ground surface detected at 1 m, plus road and bridge objects. Set
+  `"roadSource"` to `"pieces"` or `"surface"` in `atlas-rules.json` to force one. Traced
+  roads narrower than 3.5 m become footpaths, as does anything on a path-like surface, and
+  car parks, squares and runways wider than 24 m are left out.
 * Every map names its surfaces differently. Read `report.txt` after the first build. If a
   surface was put in the wrong class, copy `atlas-rules.example.json` next to the export
   as `atlas-rules.json`, adjust the patterns and run `Build-Atlas-Pack.bat` again. You
