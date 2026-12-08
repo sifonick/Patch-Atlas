@@ -244,6 +244,9 @@ body.inspecting{--inspector-width:min(43vw,600px);padding-inline-end:var(--inspe
       <option value="medium">Medium (3-10 m)</option><option value="large">Large (10-30 m)</option><option value="huge">Huge (30 m+)</option>
     </select></label>
     <label><span class="fl">Condition</span> <select id="condition"><option value="">Any condition</option></select></label>
+    <label title="Objects with no game class get one from the Patch Atlas Objects mod (PA_ classes)"><span class="fl">Class</span> <select id="pamod">
+      <option value="">Any class</option><option value="pa">Needs PA Objects mod</option><option value="game">Game class only</option>
+    </select></label>
     <button class="reset" id="reset" type="button">Clear filters</button>
     <button class="reset" id="manage" type="button" hidden title="Owner only">What's shown.</button>
   </div>
@@ -587,6 +590,8 @@ function keywordScore(it, ws){
   }
   return ws.length ? s / ws.length : 0;
 }
+// Objects the game has no class for get a PA_ class from the Patch Atlas Objects mod (class-pack/).
+const isPaClass = it => /^PA_/i.test(it.class || '');
 function passes(it){
   if (blocked(it)) return false;
   if (it.pairOf !== undefined) return false;   // shown under its loose rounds (Box button)
@@ -600,6 +605,8 @@ function passes(it){
   if (sz && it.sizeClass !== sz) return false;
   const c = $('condition').value;
   if (c && it.condition !== c) return false;
+  const pm = $('pamod').value;
+  if (pm && (pm === 'pa') !== isPaClass(it)) return false;
   return true;
 }
 function dotv(a, i, q){ const v = a.vecs, d = a.dim, o = i * d; let s = 0; for (let k = 0; k < d; k++) s += v[o + k] * q[k]; return s; }
@@ -930,9 +937,10 @@ function openItem(id, keepFocus){
   $('dSrc').innerHTML = studioOn(it) ? badge(it) : (oldPath(it.img) ? 'Older picture: not photographed in Patch Atlas Studio yet' : '');
   $('dTitle').textContent = it.name;
   const src = { 'vanilla': ' (vanilla)' }[it.classSource] || '';
+  const paRow = isPaClass(it) ? [['PA mod class', it.class + ' (needs the Patch Atlas Objects mod)']] : [];
   const rows = [];
   if (it.description) rows.push(['About', it.description]);
-  rows.push(['Editor identifier', (editorType(it) || 'Not known') + src], ['Model file', modelPath(it) || 'Not known']);
+  rows.push(['Editor identifier', (editorType(it) || 'Not known') + src], ...paRow, ['Model file', modelPath(it) || 'Not known']);
   const primaryCount = rows.length;
   if (it.objectType) rows.push(['Type', it.objectType]);
   if (it.alsoCalled.length) rows.push(['Also called', it.alsoCalled.join(', ')]);
@@ -1233,9 +1241,9 @@ $('clearQuery').addEventListener('click', () => {
 });
 $('form').addEventListener('submit', e => { e.preventDefault(); similarTo = null; run(); });
 $('q').addEventListener('input', () => { syncClear(); clearTimeout(run.t); run.t = setTimeout(() => { similarTo = null; run(); }, ai.text.state === 'ready' || ai.image.state === 'ready' ? 350 : 200); });
-for (const id of ['map', 'material', 'size', 'condition']) $(id).addEventListener('change', () => { countFacets(); run(); });
+for (const id of ['map', 'material', 'size', 'condition', 'pamod']) $(id).addEventListener('change', () => { countFacets(); run(); });
 $('reset').addEventListener('click', () => {
-  for (const id of ['map', 'material', 'size', 'condition']) $(id).value = '';
+  for (const id of ['map', 'material', 'size', 'condition', 'pamod']) $(id).value = '';
   countFacets();
   cat = 'All'; sub = ''; for (const x of $('cats').children) x.setAttribute('aria-pressed', x.dataset.cat === 'All');
   drawSubcats();
@@ -1248,7 +1256,7 @@ $('facetsBtn').addEventListener('click', () => {
   const open = $('facetsBtn').closest('.filters').classList.toggle('open');
   $('facetsBtn').setAttribute('aria-expanded', String(open));
 });
-function countFacets(){ $('facetsBtn').dataset.n = ['map', 'material', 'size', 'condition'].filter(id => $(id).value).length; }
+function countFacets(){ $('facetsBtn').dataset.n = ['map', 'material', 'size', 'condition', 'pamod'].filter(id => $(id).value).length; }
 // Picture size: small fits three a row on a phone. Phones start on small; the choice is remembered.
 const DKEY = 'pa-of-dense-v1';
 function setDense(on, save){
