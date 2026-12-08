@@ -39,7 +39,8 @@ NO_WINDOW = 0x08000000 if WINDOWS else 0
 # a button or icon with Python or the DZE Sync app. Keep it the same in a Store package.
 APP_ID = "PatchAtlas.MapExporter"
 
-OFFICIAL = {"chernarusplus": "Chernarus", "enoch": "Livonia", "sakhal": "Sakhal"}
+# Maps that ship with the DayZ server (DLC maps included, so no mod is needed).
+OFFICIAL = {"chernarusplus": "Chernarus", "enoch": "Livonia", "sakhal": "Sakhal", "nasdara": "Nasdara"}
 
 # Patch Atlas brand: the website's colour variables (same as the DZE Sync app)
 BG, NAV, SURFACE, FIELD, LINE = "#0f1114", "#13161a", "#1a1e23", "#23282e", "#323840"
@@ -678,7 +679,7 @@ class App:
         w = self.world.get().strip().lower()
         if not w:
             txt = ("Picked up from the map mod when you add it. Official maps: chernarusplus (Chernarus), "
-                   "enoch (Livonia), sakhal (Sakhal).")
+                   "enoch (Livonia), sakhal (Sakhal), nasdara (Nasdara).")
         elif w in OFFICIAL:
             txt = f"Official map: {OFFICIAL[w]}."
         elif w == self.auto_world:
