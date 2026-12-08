@@ -41,6 +41,10 @@ import zipfile
 SCHEMA = "PatchAtlasMapPack/1"
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_UNPACKED = 4 * 1024 ** 3  # refuse zip bombs: 4 GB unpacked at most
+# GitHub refuses a push holding any file over 100 MB, which would lose the whole install.
+# No file the website reads is anywhere near that (tiles are KB, data JSON a few MB), so a
+# bigger file (e.g. a raw 16-bit height map) is left out instead.
+MAX_FILE = 95 * 1024 ** 2
 
 
 class PackError(Exception):
@@ -203,10 +207,16 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 if m.get("file") == f"{pid}_buildings.json" and site_key(m.get("mapName")) != site_key(map_name):
                     bid = key
         plan = []
+        skipped = []
         for rel, info in members:
             dst = rename_path(rel, pid, key)
             if dst and dst == f"data/buildings/{pid}_buildings.json":
                 dst = f"data/buildings/{bid}_buildings.json"
+            if dst and info.file_size > MAX_FILE:
+                log(f"Skipped {rel}: {info.file_size / 1024 ** 2:.1f} MB is too big for GitHub (100 MB per file) "
+                    "(the website doesn't need it)")
+                skipped.append(dst)
+                continue
             if dst:
                 plan.append((rel, dst, info))
         if not any(d.startswith("data/buildings/") for _, d, _ in plan) and \
@@ -306,6 +316,7 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
         },
         "placeNames": place_names_json(labels, key, map_name, pack.get("world"), size) if labels else None,
         "files": len(plan),
+        "skipped": skipped,
     }
     return result
 

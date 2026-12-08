@@ -125,11 +125,16 @@ jobs:
           else
             git commit -q -m "Install map pack: $MAP_NAME (${{ steps.key.outputs.key }})" \
               -m "Uploaded on the website (install $INSTALL_ID)."
+            pushed=""
             for n in 1 2 3 4; do
-              git push origin HEAD:main && break
+              if git push origin HEAD:main; then pushed=1; break; fi
               sleep $((n*5)); git pull -q --rebase origin main
             done
+            # never tell the website about a commit GitHub doesn't have: its links would all 404
+            [ -n "$pushed" ] || { echo "::error::GitHub refused the map files (see the push errors above)"; exit 1; }
           fi
+          git fetch -q origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The install commit isn't on main"; exit 1; }
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Republish GitHub Pages

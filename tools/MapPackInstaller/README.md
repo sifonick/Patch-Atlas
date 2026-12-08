@@ -49,7 +49,7 @@ If an install fails, the message sent back starts with an error code for the sta
 | MP-02 | Checkout | GitHub couldn't check out the repository |
 | MP-03 | Download | The pack couldn't be downloaded from the website's file storage |
 | MP-04 | Install | The zip isn't a valid map pack, or couldn't be unpacked |
-| MP-05 | Save | The map files couldn't be committed and pushed to main |
+| MP-05 | Save | The map files couldn't be committed and pushed to main (the install now fails here instead of reporting a commit GitHub refused) |
 | MP-06 | Publish | GitHub Pages couldn't be started |
 | MP-07 | Any | The run was cancelled or hit the 45 minute time limit |
 
