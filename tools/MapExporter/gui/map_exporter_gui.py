@@ -215,6 +215,7 @@ class Progress:
         (re.compile(r"Objects: reading"), 4, 0.18),
         (re.compile(r"Roads: tile (\d+)/(\d+)"), 4, "roads"),
         (re.compile(r"Roads: tracing"), 4, 0.45),
+        (re.compile(r"Road pieces|Roads from road pieces"), 4, 0.45),
         (re.compile(r"Tiles: preparing topo base"), 4, 0.55),
         (re.compile(r"Tiles: zoom (\d+) done"), 4, "zoom"),
         (re.compile(r"Pack: .+\.zip"), 4, 0.98),
