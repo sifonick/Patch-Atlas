@@ -25,6 +25,7 @@ param(
     [int]$Port = 2462,
     [switch]$NoBuild,
     [switch]$Tiles,
+    [switch]$SatSharpen,
     # anything else on the command line, such as the pack builder's --tiles spelling
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
@@ -40,6 +41,7 @@ foreach ($a in @($Rest)) {
     if (!$a) { continue }
     switch -Regex ($a) {
         '^(--?|/)tiles$'    { $Tiles = $true; continue }
+        '^(--?|/)sat-?sharpen$' { $SatSharpen = $true; continue }
         '^(--?|/)no-?build$' { $NoBuild = $true; continue }
         default             { $unknown += $a }
     }
@@ -47,7 +49,7 @@ foreach ($a in @($Rest)) {
 if ($unknown.Count) {
     Write-Warning ("Not recognised, so ignored: " + ($unknown -join ' '))
     Write-Host 'Options: -World <name> -Mods "<@A;@B>" -ServerFolder <dir> -OutputFolder <dir> -MapId <id> -MapName "<name>"'
-    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -NoBuild'
+    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -SatSharpen -NoBuild'
     $answer = Read-Host 'Press Enter to carry on without them, or type N to stop'
     if ($answer -match '^\s*n') { exit 1 }
 }
@@ -161,6 +163,9 @@ try {
     }
     if (Test-Path $final) { Remove-Item -LiteralPath $final -Recurse -Force }
     Copy-Item -LiteralPath $exportDir -Destination $final -Recurse
+    # where the map's PBOs are, so the pack builder can take the satellite image from them
+    $satFrom = if ($modList.Count) { $modList } else { @(Join-Path $server 'addons') }
+    [IO.File]::WriteAllLines((Join-Path $final 'mods.txt'), [string[]]$satFrom)
     Write-Host "Raw export ready: $final"
 } finally { $lock.Dispose() }
 
@@ -174,4 +179,5 @@ $buildArgs = $pyArgs + @($builder, $final)
 if ($MapId) { $buildArgs += @('--map-id', $MapId) }
 if ($MapName) { $buildArgs += @('--map-name', $MapName) }
 if ($Tiles) { $buildArgs += '--tiles'; Write-Host 'Building the pack with raster tiles (--tiles): this takes longer.' }
+if ($Tiles -and $SatSharpen) { $buildArgs += '--sat-sharpen' }
 & $python.Source @buildArgs
