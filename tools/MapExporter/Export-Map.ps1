@@ -80,6 +80,7 @@ if (!$World) {
     Write-Host ''
     Write-Host 'World name = the part after the dot in the map''s mission folder name.'
     Write-Host '  dayzOffline.chernarusplus -> chernarusplus     dayzOffline.enoch -> enoch'
+    Write-Host '  dayzOffline.sakhal        -> sakhal            dayzOffline.nasdara -> nasdara'
     Write-Host '  empty.deerisle            -> deerisle          regular.namalsk   -> namalsk'
     $World = (Read-Host 'World name').Trim()
     if (!$Mods) { $Mods = (Read-Host 'Mods to load, separated by ; (blank for an official map). Example: @CF;@DeerIsle').Trim() }
@@ -166,7 +167,11 @@ try {
     if (Test-Path $final) { Remove-Item -LiteralPath $final -Recurse -Force }
     Copy-Item -LiteralPath $exportDir -Destination $final -Recurse
     # where the map's PBOs are, so the pack builder can take the satellite image from them
-    $satFrom = if ($modList.Count) { $modList } else { @(Join-Path $server 'addons') }
+    # DLC maps (Sakhal, Nasdara) keep their terrain in their own server subfolder, e.g. <server>\nasdara\addons
+    $satFrom = if ($modList.Count) { $modList } else {
+        $dlc = Join-Path $server $World
+        if (Test-Path -LiteralPath (Join-Path $dlc 'addons')) { @($dlc, (Join-Path $server 'addons')) } else { @(Join-Path $server 'addons') }
+    }
     [IO.File]::WriteAllLines((Join-Path $final 'mods.txt'), [string[]]$satFrom)
     Write-Host "Raw export ready: $final"
 } finally { $lock.Dispose() }

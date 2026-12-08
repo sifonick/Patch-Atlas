@@ -38,7 +38,8 @@ Double-click **`Open Map Exporter.bat`**. It opens the Patch Atlas Map Exporter 
 1. **DayZ Server**: found for you if it's installed through Steam; otherwise press Browse.
 2. **Map**: press **Add from Workshop…** and tick the map and the mods it needs (usually CF).
    Map mods are marked, and the world name and map name are filled in from the mod. For an
-   official map, leave the list empty and pick `chernarusplus`, `enoch` or `sakhal`.
+   official map, leave the list empty and pick `chernarusplus`, `enoch`, `sakhal` or `nasdara`.
+   Sakhal and Nasdara are DLC maps that ship with the DayZ Server, so they need no mod either.
    **Add folder…** takes any other mod folder.
 3. **Options**: tick *Include map imagery (tiles)* for custom maps, and choose where to save.
    With it ticked the pack also gets the map's own **satellite image**, taken from the map's files (see below).
@@ -65,6 +66,8 @@ Settings are remembered in `%APPDATA%\PatchAtlas\MapExporter`.
    | --- | --- |
    | `dayzOffline.chernarusplus` | `chernarusplus` |
    | `dayzOffline.enoch` | `enoch` |
+   | `dayzOffline.sakhal` | `sakhal` |
+   | `dayzOffline.nasdara` | `nasdara` |
    | `empty.deerisle` | `deerisle` |
    | `regular.namalsk` | `namalsk` |
 
