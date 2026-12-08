@@ -1,0 +1,436 @@
+{
+  "mapId": "custommap2",
+  "worldSizeMetres": 16384,
+  "coordinates": "[X east, Z north] metres",
+  "tiers": "major = capitals, minor = cities, village, local = everything else (hills, bays, local names)",
+  "labels": [
+    {
+      "name": "Paris Island",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 2880.64,
+      "z": 3903.84
+    },
+    {
+      "name": "Airfield",
+      "type": "Airport",
+      "tier": "local",
+      "x": 5508.05,
+      "z": 3555.0
+    },
+    {
+      "name": "Devils Eye",
+      "type": "RockArea",
+      "tier": "local",
+      "x": 6654.23,
+      "z": 3472.0
+    },
+    {
+      "name": "Starks Castle",
+      "type": "ViewPoint",
+      "tier": "local",
+      "x": 5771.42,
+      "z": 2372.25
+    },
+    {
+      "name": "Prison",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 5470.16,
+      "z": 657.96
+    },
+    {
+      "name": "Kushville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 7533.6,
+      "z": 3910.21
+    },
+    {
+      "name": "Milo",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 6545.98,
+      "z": 3922.54
+    },
+    {
+      "name": "Sunset Cross",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 6580.82,
+      "z": 6382.9
+    },
+    {
+      "name": "Asheville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 7311.23,
+      "z": 2607.06
+    },
+    {
+      "name": "Warren Cove",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 7050.68,
+      "z": 5360.82
+    },
+    {
+      "name": "Oceanville",
+      "type": "NameCity",
+      "tier": "minor",
+      "x": 10258.63,
+      "z": 4879.96
+    },
+    {
+      "name": "Stonington",
+      "type": "NameCityCapital",
+      "tier": "major",
+      "x": 6829.42,
+      "z": 1860.68
+    },
+    {
+      "name": "Greenville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 4744.71,
+      "z": 1492.5
+    },
+    {
+      "name": "Sandy Bay",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 5347.71,
+      "z": 7584.46
+    },
+    {
+      "name": "Oldfield",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 6114.19,
+      "z": 6921.69
+    },
+    {
+      "name": "Sheep Island",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 11941.83,
+      "z": 3882.23
+    },
+    {
+      "name": "Smallville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 10355.04,
+      "z": 4360.0
+    },
+    {
+      "name": "Horizon",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 4139.5,
+      "z": 15461.3
+    },
+    {
+      "name": "Deepwater",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 1668.19,
+      "z": 12694.2
+    },
+    {
+      "name": "Rogue Wave",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 2144.84,
+      "z": 14620.29
+    },
+    {
+      "name": "Groots Hill",
+      "type": "Hill",
+      "tier": "local",
+      "x": 7618.3,
+      "z": 4822.98
+    },
+    {
+      "name": "Pauls View",
+      "type": "Hill",
+      "tier": "local",
+      "x": 9561.75,
+      "z": 3716.43
+    },
+    {
+      "name": "Hazelands",
+      "type": "NameCity",
+      "tier": "minor",
+      "x": 4538.48,
+      "z": 2693.84
+    },
+    {
+      "name": "Stonington Harbor",
+      "type": "NameMarine",
+      "tier": "local",
+      "x": 6839.3,
+      "z": 1422.04
+    },
+    {
+      "name": "Industrial",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 6787.05,
+      "z": 2376.03
+    },
+    {
+      "name": "Suburbs South",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 7206.72,
+      "z": 1492.36
+    },
+    {
+      "name": "Suburbs North",
+      "type": "Hill",
+      "tier": "local",
+      "x": 6335.53,
+      "z": 2043.49
+    },
+    {
+      "name": "Camp Eagle",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 8778.02,
+      "z": 3733.29
+    },
+    {
+      "name": "Camp Wolf",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 5478.76,
+      "z": 1056.63
+    },
+    {
+      "name": "Scouts Camp",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 4930.44,
+      "z": 2049.25
+    },
+    {
+      "name": "Scouts Camp",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 8476.94,
+      "z": 5305.38
+    },
+    {
+      "name": "Fishers Camp",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 10343.42,
+      "z": 5586.74
+    },
+    {
+      "name": "Portland",
+      "type": "NameCityCapital",
+      "tier": "major",
+      "x": 6100.01,
+      "z": 14802.42
+    },
+    {
+      "name": "Georgestown",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 4716.63,
+      "z": 4469.67
+    },
+    {
+      "name": "Westbrook",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 3302.84,
+      "z": 6372.34
+    },
+    {
+      "name": "Swamp",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 3801.86,
+      "z": 9049.32
+    },
+    {
+      "name": "Old Town",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 1840.61,
+      "z": 9070.56
+    },
+    {
+      "name": "Mountainville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 7291.04,
+      "z": 8511.83
+    },
+    {
+      "name": "Camp Bear",
+      "type": "StrongpointArea",
+      "tier": "local",
+      "x": 8865.93,
+      "z": 5988.4
+    },
+    {
+      "name": "RCFI",
+      "type": "Hill",
+      "tier": "local",
+      "x": 3732.7,
+      "z": 8812.97
+    },
+    {
+      "name": "Mine",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 11148.46,
+      "z": 2273.53
+    },
+    {
+      "name": "Crotch Island",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 10812.11,
+      "z": 2584.11
+    },
+    {
+      "name": "Area 42",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 13379.05,
+      "z": 9849.64
+    },
+    {
+      "name": "Rockenheim Circuit",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10060.04,
+      "z": 11060.91
+    },
+    {
+      "name": "Waldoboro",
+      "type": "NameCity",
+      "tier": "minor",
+      "x": 8730.99,
+      "z": 9163.4
+    },
+    {
+      "name": "East Harbor",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 11363.58,
+      "z": 10103.37
+    },
+    {
+      "name": "Woodworking Industrial",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 4446.97,
+      "z": 12078.14
+    },
+    {
+      "name": "Swanville",
+      "type": "Hill",
+      "tier": "local",
+      "x": 5289.25,
+      "z": 12384.22
+    },
+    {
+      "name": "Bayville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 10178.36,
+      "z": 12011.76
+    },
+    {
+      "name": "Pear Plantation",
+      "type": "Hill",
+      "tier": "local",
+      "x": 9570.54,
+      "z": 7613.58
+    },
+    {
+      "name": "Montville",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 9370.89,
+      "z": 8062.24
+    },
+    {
+      "name": "Eastbrook",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 10417.4,
+      "z": 7851.95
+    },
+    {
+      "name": "Duskar",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 7841.88,
+      "z": 8061.18
+    },
+    {
+      "name": "Fairfield",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 9978.33,
+      "z": 6825.94
+    },
+    {
+      "name": "North Haven",
+      "type": "NameCity",
+      "tier": "minor",
+      "x": 519.69,
+      "z": 15113.51
+    },
+    {
+      "name": "Swansisland",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 1120.0,
+      "z": 15363.08
+    },
+    {
+      "name": "Threepwood",
+      "type": "NameVillage",
+      "tier": "village",
+      "x": 9072.89,
+      "z": 7738.65
+    },
+    {
+      "name": "KMUC",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 7226.11,
+      "z": 11625.59
+    },
+    {
+      "name": "Baren Fall",
+      "type": "Hill",
+      "tier": "local",
+      "x": 7632.45,
+      "z": 9823.98
+    },
+    {
+      "name": "Archipelago",
+      "type": "NameMarine",
+      "tier": "local",
+      "x": 2258.34,
+      "z": 13599.95
+    },
+    {
+      "name": "Powerplant",
+      "type": "NameLocal",
+      "tier": "local",
+      "x": 4790.48,
+      "z": 7051.89
+    }
+  ],
+  "sourceMapId": "deerisle"
+}

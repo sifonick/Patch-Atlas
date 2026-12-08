@@ -35,6 +35,13 @@
       "worldSizeMetres": 15360,
       "count": 9292,
       "file": "custommap1_buildings.json"
+    },
+    {
+      "mapId": "custommap2",
+      "mapName": "Custom Map 2",
+      "worldSizeMetres": 16384,
+      "count": 7581,
+      "file": "deerisle_buildings.json"
     }
   ]
 }

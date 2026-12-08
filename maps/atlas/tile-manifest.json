@@ -362,6 +362,42 @@
         "buildings": "data/buildings/sakhal_buildings.json",
         "paper": "maps/sakhal/paper/sakhal-paper.jpg"
       }
+    },
+    "custommap2": {
+      "name": "Custom Map 2",
+      "worldSizeMetres": 16384,
+      "alignedBaseImageSize": 16384,
+      "normalizedSourceSize": 16384,
+      "tileMatrixWidthAtMaxZoom": 64,
+      "layers": {
+        "topo": {
+          "tileTemplate": "tiles/custommap2/topo/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
+        },
+        "roads": {
+          "tileTemplate": "tiles/custommap2/roads/{z}/{x}/{y}.webp",
+          "format": "image/webp",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
+        },
+        "buildings": {
+          "tileTemplate": "tiles/custommap2/buildings/{z}/{x}/{y}.webp",
+          "format": "image/webp",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
+        }
+      }
     }
   }
 }

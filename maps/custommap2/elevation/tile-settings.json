@@ -1,0 +1,24 @@
+{
+  "layout": "square",
+  "scheme": "xyz",
+  "encoding": "terrarium",
+  "tileSize": 256,
+  "minzoom": 0,
+  "maxzoom": 4,
+  "referenceZoom": 0,
+  "pixelEdges": [
+    0,
+    0,
+    256,
+    256
+  ],
+  "dayzBoundsMetres": [
+    0,
+    0,
+    16384,
+    16384
+  ],
+  "minHeight": -60.85,
+  "maxHeight": 706.21,
+  "sourceSpacingMetres": 4.0
+}
