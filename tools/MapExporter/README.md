@@ -31,7 +31,28 @@ protected and shut down when the export finishes.
 * **Python 3** with numpy and Pillow (`py -3 -m pip install numpy pillow`).
   `Build-Atlas-Pack.bat` installs them if they're missing.
 
-## Export a map
+## Export a map with the app (easiest)
+
+Double-click **`Open Map Exporter.bat`**. It opens the Patch Atlas Map Exporter window:
+
+1. **DayZ Server**: found for you if it's installed through Steam; otherwise press Browse.
+2. **Map**: press **Add from Workshop…** and tick the map and the mods it needs (usually CF).
+   Map mods are marked, and the world name and map name are filled in from the mod. For an
+   official map, leave the list empty and pick `chernarusplus`, `enoch` or `sakhal`.
+   **Add folder…** takes any other mod folder.
+3. **Options**: tick *Include map imagery (tiles)* for custom maps, and choose where to save.
+4. Press **Start export**. The window shows each pass, a progress bar and the log. When it's
+   done, **Show pack in folder** points at `PatchAtlas-<world>-pack.zip`, ready to upload on the
+   website (Settings > General > Install a map pack).
+
+The app runs `Export-Map.ps1` with the same options described below, so everything here
+still applies. It needs Python 3 (python.org); the .bat opens the download page if it's
+missing, and the app installs numpy and Pillow for the pack builder if they're missing.
+**Stop** ends the export and tidies the temporary server files; starting again carries on
+from the last finished pass. The **Desktop shortcut** button adds a shortcut with the PA icon.
+Settings are remembered in `%APPDATA%\PatchAtlas\MapExporter`.
+
+## Export a map from the command line
 
 1. Put the map's mod folders where the server can find them. Either copy or link them
    into the DayZ Server folder, or give their full paths. Workshop downloads are in
@@ -147,6 +168,7 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 | File | Purpose |
 | --- | --- |
 | `road_joins.py` | joins road and footpath ends that stop short (run by the builder; can also fix an existing pack's road files: `py -3 road_joins.py <roads.json> <footpaths.json> --in-place`) |
+| `Open Map Exporter.bat`, `gui/` | the Map Exporter app (`gui/map_exporter_gui.py`, Patch Atlas logo and colours, Barlow fonts under the SIL Open Font License) |
 | `Start-Map-Export.bat`, `Export-Map.ps1` | launcher: temporary mission, server start, progress, clean-up |
 | `mission-template.c` | the in-game exporter (Enforce Script) |
 | `Build-Atlas-Pack.bat`, `build_atlas_pack.py` | pack builder |
