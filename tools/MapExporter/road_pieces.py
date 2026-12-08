@@ -315,6 +315,99 @@ def build_piece_roads(objs, rules, report=None, trace_segments=None, tol_road=1.
     return roads, road_cls, foot
 
 
+def _closest_on_seg(p, a, b):
+    ax, az = a
+    dx, dz = b[0] - ax, b[1] - az
+    L2 = dx * dx + dz * dz
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - az) * dz) / L2))
+    return (ax + t * dx, az + t * dz)
+
+
+def extend_ends(path_sets, reach=40.0, cone=35.0, near=2.5, own_skip=30.0):
+    """Carry each loose line end straight on to the line or end it points at.
+    Road pieces leave a side street stopping at the edge of the road it meets
+    (no crossroads piece), so its centreline stops a few metres short. Nothing
+    is moved: the line just gets one more point where it meets the other line.
+    Returns the number of ends carried on."""
+    lines = [p for s in path_sets for p in s]
+    pts, owner = [], []
+    for i, p in enumerate(lines):
+        for j, v in enumerate(p):
+            pts.append((v[0], v[1]))
+            owner.append((i, j))
+    g = Grid(pts, 10.0)
+    end_at = defaultdict(int)
+    for p in lines:
+        for v in (p[0], p[-1]):
+            end_at[(round(v[0] * 2), round(v[1] * 2))] += 1
+
+    def loose(v):
+        x, z = round(v[0] * 2), round(v[1] * 2)
+        return sum(end_at.get((x + a, z + b), 0) for a in (-1, 0, 1) for b in (-1, 0, 1)) <= 1
+
+    arc = []
+    for p in lines:
+        acc = [0.0]
+        for a, b in zip(p, p[1:]):
+            acc.append(acc[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        arc.append(acc)
+    plans = []
+    for i, p in enumerate(lines):
+        if len(p) < 2:
+            continue
+        total = arc[i][-1]
+        for side in (0, 1):
+            e = p[0] if side == 0 else p[-1]
+            if not loose(e):
+                continue
+            # direction: from a point ~6 m back along the line to the end
+            back = None
+            rng = range(1, len(p)) if side == 0 else range(len(p) - 2, -1, -1)
+            for j in rng:
+                d_arc = arc[i][j] if side == 0 else total - arc[i][j]
+                back = p[j]
+                if d_arc >= 6:
+                    break
+            dx, dz = e[0] - back[0], e[1] - back[1]
+            dn = math.hypot(dx, dz)
+            if dn < 0.5:
+                continue
+            dx, dz = dx / dn, dz / dn
+            best = None
+            for d, k in g.near(e[0], e[1], reach + 5):
+                li, vj = owner[k]
+                q = lines[li]
+                for a, b in ((vj - 1, vj), (vj, vj + 1)):
+                    if a < 0 or b >= len(q):
+                        continue
+                    if li == i:
+                        ea = arc[i][a] if side == 0 else total - arc[i][b]
+                        if ea < own_skip:
+                            continue
+                    c = _closest_on_seg(e, q[a], q[b])
+                    vx, vz = c[0] - e[0], c[1] - e[1]
+                    dist = math.hypot(vx, vz)
+                    if dist < 0.3 or dist > reach:
+                        continue
+                    ang = math.degrees(math.acos(max(-1, min(1, (vx * dx + vz * dz) / dist))))
+                    if ang > cone and not (dist < near and ang < 90):
+                        continue
+                    if dist > reach / 2 and ang > 12:
+                        continue
+                    score = dist * (1 + ang / 45)
+                    if best is None or score < best[0]:
+                        best = (score, c)
+            if best:
+                plans.append((i, side, best[1]))
+    for i, side, c in plans:
+        pt = [round(c[0], 2), round(c[1], 2)]
+        if side == 0:
+            lines[i].insert(0, pt)
+        else:
+            lines[i].append(pt)
+    return len(plans)
+
+
 if __name__ == "__main__":
     import argparse
     import os

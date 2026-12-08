@@ -125,8 +125,13 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
   `asf2`/`asf3`/`city` paved, `grav` gravel, `mud` dirt track, `path_*` footpath).
   Where each piece's ends are is measured from the map itself, so it works for any map
   and any road set, mods included. Footpath pieces are laid loosely, so they are drawn and
-  traced into one line instead. `road_joins.py` then joins ends that stop just short of
-  each other. On Chernarus 99% of piece ends meet a neighbour.
+  traced into one line instead. Loose ends are then carried on to the road they point at
+  (side streets often stop at the edge of the road they meet). On Chernarus 99% of piece
+  ends meet a neighbour.
+* Last, `road_tidy.py` takes out spikes where a line turns back on itself, little loops at
+  junctions, ends that run a few metres past a junction, and tiny stubs. It also works on
+  road files made some other way: `python road_tidy.py <roads.json> --in-place --gentle`
+  (gentle only takes out spikes and junction loops).
 * Maps with few or no road pieces (under `roadPiecesMinKm`, 20 km) fall back to tracing
   roads from the ground surface detected at 1 m, plus road and bridge objects. Set
   `"roadSource"` to `"pieces"` or `"surface"` in `atlas-rules.json` to force one. Traced

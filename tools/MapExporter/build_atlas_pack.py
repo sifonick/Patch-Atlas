@@ -49,7 +49,8 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from road_joins import join_ends  # noqa: E402
-from road_pieces import build_piece_roads  # noqa: E402
+from road_pieces import build_piece_roads, extend_ends  # noqa: E402
+from road_tidy import tidy  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
 # --------------------------------------------------------------------------- rules
@@ -819,6 +820,9 @@ def build_roads(exp, rules, road_objs, buildings, report):
     joined, moved, bridged, carried = join_ends([roads, foot])
     report.append(f"Road ends joined: {joined} at junctions, {moved} onto other lines, "
                   f"{bridged} across short breaks, {carried} carried on to the line they point at.")
+    d1, s1, t1 = tidy(roads, road_cls)
+    d2, s2, t2 = tidy(foot)
+    report.append(f"Tidied: {d1 + d2} odd points, {s1 + s2} stubs and {t1 + t2} overhangs past junctions taken out.")
     report.append(f"Roads traced: {len(roads)} road paths ({sum(path_length(p) for p in roads)/1000:.1f} km), "
                   f"{len(foot)} footpaths ({sum(path_length(p) for p in foot)/1000:.1f} km).")
     return roads, road_cls, foot
@@ -834,9 +838,15 @@ def build_roads_from_pieces(exp, rules, objs, report):
     if rules.get("roadSource", "auto") == "auto" and km < rules.get("roadPiecesMinKm", 20):
         report.append(f"Road pieces give only {km:.1f} km of road: tracing roads from the ground surface instead.")
         return None
-    joined, moved, bridged, carried = join_ends([roads, foot])
-    report.append(f"Road ends joined: {joined} at junctions, {moved} onto other lines, "
-                  f"{bridged} across short breaks, {carried} carried on to the line they point at.")
+    # Pieces already meet end to end; only carry loose ends on to the line they
+    # point at (side streets stop at the edge of the road they meet), then take
+    # out spikes, overhangs past junctions and tiny stubs.
+    carried = extend_ends([roads, foot])
+    d1, s1, t1 = tidy(roads, road_cls)
+    d2, s2, t2 = tidy(foot)
+    km = sum(path_length(p) for p in roads) / 1000
+    report.append(f"Road ends carried on to the line they point at: {carried}. Tidied: {d1 + d2} odd points, "
+                  f"{s1 + s2} stubs and {t1 + t2} overhangs past junctions taken out.")
     report.append(f"Roads from road pieces: {len(roads)} road paths ({km:.1f} km), "
                   f"{len(foot)} footpaths ({sum(path_length(p) for p in foot)/1000:.1f} km).")
     return roads, road_cls, foot
