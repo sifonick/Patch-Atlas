@@ -143,6 +143,13 @@ Python packages needed. On Windows it is downloaded once (about 47 MB, checksum 
   from the map. The report and the tile manifest (`aiUpscaled`) say so.
 * Cost for a 16 km map: 16,384 more tiles, about 250 to 350 MB, and 10 to 40 minutes on a mid-range GPU.
 * Tiles are upscaled in overlapping 1024 px blocks, so there are no seams between tiles.
+* GPU memory: the upscaler works in small tiles (128 px, one image at a time). If the GPU runs out of
+  memory it retries the same blocks with tile size 64, then 32, then on the next GPU. When there are
+  several GPUs (a laptop's built-in one plus a dedicated card), the dedicated one is tried first. The
+  log says which GPU and tile size it settled on. To pin them: `--upscale-gpu <n>` / `--upscale-tile <n>`
+  for build_atlas_pack.py (`--gpu` / `--tile` for sat_upscale.py).
+* On a laptop that only shows its built-in GPU (for example an ASUS ROG in Eco mode), turn the
+  dedicated card on (Armoury Crate > GPU Mode > Standard or Ultimate, plugged in) before building.
 * If no Vulkan GPU can run it (or the download fails), the step is skipped and the pack keeps its
   normal satellite tiles. To add it to a pack you already built:
   `py -3 sat_upscale.py "Exports\deerisle\pack\maps\atlas\tiles\deerisle"`, then re-zip and set
