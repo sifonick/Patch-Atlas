@@ -26,6 +26,11 @@ What goes where (<id> = the pack's mapId, <key> = --key):
     maps/atlas/tiles/<id>/...               -> maps/atlas/tiles/<key>/...  (only with --tiles packs)
     maps/atlas/tile-manifest-<id>.json      -> merged into maps/atlas/tile-manifest.json as <key>
 
+Tile layers are replaced one by one: a layer the pack doesn't carry (paper, labels ...) is
+left as it is. The satellite layer is only replaced when the pack's imagery has at least
+about as much detail as the map's current satellite tiles, so a pack built from a
+low-resolution source can't blur a map that already has sharp imagery.
+
 Nothing outside data/ and maps/ is ever written, and every path in the zip is checked.
 Standard library only, so it runs on a plain GitHub Actions runner.
 """
@@ -174,6 +179,59 @@ def place_names_json(labels, key, map_name, world, size):
     }
 
 
+# A pack's satellite tiles replace the current ones only when their JPEGs are at least this
+# share of the current tiles' size at the same zoom. JPEG size follows detail closely: blurred
+# imagery from a low-resolution source compresses to a fraction of sharp imagery's size.
+SAT_KEEP_RATIO = 0.6
+
+
+def _tile_zooms(names):
+    """{zoom: [sizes]} from (zoom, size) pairs."""
+    out = {}
+    for z, size in names:
+        out.setdefault(z, []).append(size)
+    return out
+
+
+def pack_sat_sizes(plan, key):
+    pre = f"maps/atlas/tiles/{key}/sat/"
+    pairs = []
+    for _, dst, info in plan:
+        if dst.startswith(pre) and dst.endswith(".jpg"):
+            parts = dst[len(pre):].split("/")
+            if len(parts) == 3 and parts[0].isdigit():
+                pairs.append((int(parts[0]), info.file_size))
+    return _tile_zooms(pairs)
+
+
+def repo_sat_sizes(repo, key):
+    base = os.path.join(repo, "maps", "atlas", "tiles", key, "sat")
+    pairs = []
+    if os.path.isdir(base):
+        for z in os.listdir(base):
+            if not z.isdigit():
+                continue
+            for root, _, files in os.walk(os.path.join(base, z)):
+                for f in files:
+                    if f.endswith(".jpg"):
+                        pairs.append((int(z), os.path.getsize(os.path.join(root, f))))
+    return _tile_zooms(pairs)
+
+
+def sat_is_worse(new, old):
+    """True when the pack's sat tiles carry clearly less detail than the repo's.
+
+    Compares the mean tile size at the deepest zoom both have (at most 5, where every map
+    has full coverage); returns (worse, zoom, new_mean, old_mean)."""
+    common = sorted(set(new) & set(old))
+    if not common:
+        return False, None, 0, 0
+    z = max(c for c in common if c <= 5) if any(c <= 5 for c in common) else common[0]
+    n = sum(new[z]) / len(new[z])
+    o = sum(old[z]) / len(old[z])
+    return n < o * SAT_KEEP_RATIO, z, n, o
+
+
 def install(zip_paths, repo, key, map_name, dry_run=False):
     if not KEY_RE.match(key):
         raise PackError(f"Map key '{key}' must be lower-case letters, digits, - or _.")
@@ -222,6 +280,26 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
         if not any(d.startswith("data/buildings/") for _, d, _ in plan) and \
                 not any(d.startswith(f"maps/{key}/elevation/") for _, d, _ in plan):
             raise PackError("The pack has neither buildings nor terrain, so there is nothing to install.")
+        # keep the map's current satellite imagery when the pack's is clearly blurrier
+        # (e.g. an official map re-exported from the game's low-resolution textures)
+        man_path = os.path.join(repo, "maps", "atlas", "tile-manifest.json")
+        cur_entry = {}
+        if os.path.exists(man_path):
+            with open(man_path, encoding="utf-8") as f:
+                cur_entry = (json.load(f).get("maps") or {}).get(key) or {}
+        cur_sat = (cur_entry.get("layers") or {}).get("sat") or {}
+        keep_sat = False
+        new_sat = pack_sat_sizes(plan, key)
+        if new_sat and cur_sat and not cur_sat.get("standIn"):
+            worse, z, n, o = sat_is_worse(new_sat, repo_sat_sizes(repo, key))
+            if worse:
+                keep_sat = True
+                log(f"Kept the map's current satellite tiles: the pack's are blurrier "
+                    f"(zoom {z}: {n / 1024:.1f} KB per tile against {o / 1024:.1f} KB now)")
+                plan = [p for p in plan if not p[1].startswith(f"maps/atlas/tiles/{key}/sat/")]
+        tile_pre = f"maps/atlas/tiles/{key}/"
+        pack_layers = {d[len(tile_pre):].split("/")[0] for _, d, _ in plan
+                       if d.startswith(tile_pre) and "/" in d[len(tile_pre):]}
         log(f"Pack '{pack.get('mapName')}' ({pid}), {size} m, root '{root or '/'}': "
             f"{len(plan)} files -> key '{key}' ({map_name})")
 
@@ -231,8 +309,10 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 full = os.path.join(repo, d)
                 if any(dst.startswith(d + "/") for _, dst, _ in plan) and os.path.isdir(full):
                     shutil.rmtree(full)
-            if any(dst.startswith(f"maps/atlas/tiles/{key}/") for _, dst, _ in plan):
-                full = os.path.join(repo, "maps", "atlas", "tiles", key)
+            # each tile layer the pack carries replaces that layer's folder; layers the pack
+            # doesn't carry (an official map's paper or label tiles) stay as they are
+            for layer in sorted(pack_layers):
+                full = os.path.join(repo, "maps", "atlas", "tiles", key, layer)
                 if os.path.isdir(full):
                     shutil.rmtree(full)
             for rel, dst, info in plan:
@@ -255,6 +335,14 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 entry = json.loads(json.dumps(entry).replace(f"tiles/{pid}/", f"tiles/{key}/"))
                 entry["name"] = map_name
                 lay = entry.get("layers") or {}
+                if keep_sat:
+                    lay["sat"] = cur_sat
+                # layers the pack doesn't carry keep their current entry (their tiles stay too)
+                for name, layer in (cur_entry.get("layers") or {}).items():
+                    if name not in lay and name not in pack_layers and \
+                            os.path.isdir(os.path.join(repo, "maps", "atlas", "tiles", key, name)):
+                        lay[name] = layer
+                entry["layers"] = lay
                 if "sat" not in lay and "topo" in lay:
                     # no satellite imagery in this pack: the relief base stands in for it, so every
                     # map view (2D, 3D, public map) shows a base map instead of empty satellite tiles
