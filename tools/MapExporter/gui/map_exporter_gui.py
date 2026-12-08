@@ -448,7 +448,7 @@ class App:
         tk.Checkbutton(b, text="Include map imagery (tiles)", variable=self.tiles, font=self.FS(10), bg=SURFACE,
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
                        highlightthickness=0, bd=0).pack(anchor="w")
-        self.label(b, "Draws the map's own base map. Needed for custom maps; adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
+        self.label(b, "Base map plus the satellite image from the map mod. Adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
         row = tk.Frame(b, bg=SURFACE)
         row.pack(fill="x", pady=(10, 0))
         self.label(row, "Save to", semi=True).pack(side="left", padx=(0, 12))
