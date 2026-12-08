@@ -1104,6 +1104,10 @@ def main():
                          "NVIDIA or Intel). The extra detail is AI-generated. 16 km map: ~300 MB more, 10-40 min")
     ap.add_argument("--upscaler", help="path to realesrgan-ncnn-vulkan (default: upscaler/ next to this tool, "
                                        "downloaded on first use on Windows)")
+    ap.add_argument("--upscale-gpu", type=int, help="with --sat-upscale: GPU number to use (default: try each, "
+                                                     "dedicated first)")
+    ap.add_argument("--upscale-tile", type=int, help="with --sat-upscale: upscaler tile size, 32 or more; smaller "
+                                                      "uses less GPU memory (default: 128, then 64, then 32)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
     ap.add_argument("--no-zip", action="store_true", help="skip the zip")
     ap.add_argument("--install", metavar="REPO", help="also copy the pack into a DayZ-Mod-Teamhub checkout and update its indexes")
@@ -1259,7 +1263,8 @@ def main():
             sat_zoom = a.max_zoom
             if n_sat and a.sat_upscale:
                 sat_zoom = upscale_sat(os.path.join(root, "sat"), a.max_zoom, a.upscaler,
-                                       max(1, min(95, a.sat_quality)), report)
+                                       max(1, min(95, a.sat_quality)), report,
+                                       a.upscale_gpu, a.upscale_tile)
             manifest_entry = tile_manifest_entry(map_id, map_name, exp.size, a.max_zoom, sat=n_sat > 0,
                                                  sat_zoom=sat_zoom, sat_ai=sat_zoom > a.max_zoom)
             write_json(os.path.join(out, "maps", "atlas", f"tile-manifest-{map_id}.json"), {"maps": manifest_entry}, compact=False)

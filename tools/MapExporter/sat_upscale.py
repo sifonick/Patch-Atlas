@@ -20,6 +20,7 @@ run it, nothing is changed and the pack keeps its normal satellite tiles.
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -99,8 +100,15 @@ def _block_image(root, z, bx, by, n):
     return img
 
 
-def _run(exe, src, dst, gpu=None):
-    cmd = [exe, "-i", src, "-o", dst, "-n", MODEL, "-s", "4", "-f", "png"]
+TILES = (128, 64, 32)  # upscaler tile sizes to try, largest first: smaller needs less GPU memory
+GPU_RX = re.compile(r"^\[(\d+) ([^\]]+)\]", re.M)
+LOW_POWER = ("radeon graphics", "radeon(tm) graphics", "vega", "uhd", "iris", "hd graphics",
+             "microsoft basic", "llvmpipe", "lavapipe", "swiftshader")
+
+
+def _run(exe, src, dst, gpu=None, tile=0):
+    # -j 1:1:1: one image on the GPU at a time (the default 1:2:2 runs two and needs twice the memory)
+    cmd = [exe, "-i", src, "-o", dst, "-n", MODEL, "-s", "4", "-f", "png", "-t", str(tile), "-j", "1:1:1"]
     if gpu is not None:
         cmd += ["-g", str(gpu)]
     kw = {}
@@ -110,8 +118,41 @@ def _run(exe, src, dst, gpu=None):
     return p.returncode, (p.stderr or "") + (p.stdout or "")
 
 
-def upscale_sat(sat_root, from_zoom=6, upscaler=None, quality=90, report=None, gpu=None):
-    """Write sat/<from_zoom+1>/ from sat/<from_zoom>/. Returns the new finest zoom, or from_zoom if skipped."""
+def list_gpus(text):
+    """{index: name} of the Vulkan GPUs the upscaler printed at start-up."""
+    return {int(i): name.strip() for i, name in GPU_RX.findall(text)}
+
+
+def gpu_order(gpus):
+    """GPU indexes, likely-dedicated cards first (an integrated GPU shares the laptop's RAM and runs out first)."""
+    return sorted(gpus, key=lambda i: (any(k in gpus[i].lower() for k in LOW_POWER), i))
+
+
+def _probe(exe, tmp):
+    """Upscale one small image with the upscaler's default GPU, to list the GPUs. Returns (gpus, output)."""
+    d_in, d_out = os.path.join(tmp, "probe_in"), os.path.join(tmp, "probe_out")
+    os.makedirs(d_in), os.makedirs(d_out)
+    Image.new("RGB", (32, 32), (90, 110, 80)).save(os.path.join(d_in, "p.png"))
+    _, msg = _run(exe, d_in, d_out, None, 32)
+    return list_gpus(msg), msg
+
+
+def _why(msg, code):
+    low = msg.lower()
+    if any(k in low for k in ("vkallocatememory", "out of memory", "out_of_device_memory", "out_of_host_memory")):
+        return "the GPU ran out of memory"
+    if code in (3221225477, -1073741819) or "access violation" in low:
+        return "the upscaler crashed (often a sign the GPU ran out of memory)"
+    if any(k in low for k in ("vkcreate", "invalid gpu", "no vulkan", "vulkan")):
+        return "no Vulkan GPU could run it"
+    return f"the upscaler stopped (exit code {code})"
+
+
+def upscale_sat(sat_root, from_zoom=6, upscaler=None, quality=90, report=None, gpu=None, tile=None):
+    """Write sat/<from_zoom+1>/ from sat/<from_zoom>/. Returns the new finest zoom, or from_zoom if skipped.
+
+    gpu / tile pin the GPU number and the upscaler's tile size; left out, every GPU is tried (dedicated
+    ones first) and the tile size steps down (128, 64, 32) whenever the GPU runs out of memory."""
     rep = report if report is not None else []
     note = ("Satellite zoom {z}: AI upscaled 2x with Real-ESRGAN ({m}). The extra detail is made up by the AI "
             "model; it is not information from the map.")
@@ -132,7 +173,17 @@ def upscale_sat(sat_root, from_zoom=6, upscaler=None, quality=90, report=None, g
     tmp = tempfile.mkdtemp(prefix="pa_upscale_")
     t0 = time.time()
     done = 0
+    gpus = {}
     try:
+        gpus, _ = _probe(exe, tmp)
+        if gpus:
+            log("Satellite upscale: GPUs found: " + ", ".join(f"{i} {gpus[i]}" for i in sorted(gpus)))
+        order = [gpu] if gpu is not None else (gpu_order(gpus) or [None])
+        tiles = [tile] if tile else list(TILES)
+        tries = [(g, t) for g in order for t in tiles]
+        ti = 0
+        name = lambda g: f"GPU {g} ({gpus[g]})" if g in gpus else ("the default GPU" if g is None else f"GPU {g}")
+        log(f"Satellite upscale: using {name(tries[0][0])}, tile size {tries[0][1]}")
         for i in range(0, len(blocks), BATCH):
             part = blocks[i:i + BATCH]
             src, dst = os.path.join(tmp, "in"), os.path.join(tmp, "out")
@@ -141,13 +192,34 @@ def upscale_sat(sat_root, from_zoom=6, upscaler=None, quality=90, report=None, g
                 os.makedirs(d)
             for bx, by in part:
                 _block_image(sat_root, from_zoom, bx, by, n).save(os.path.join(src, f"{bx}_{by}.png"))
-            code, msg = _run(exe, src, dst, gpu)
-            got = [b for b in part if os.path.exists(os.path.join(dst, f"{b[0]}_{b[1]}.png"))]
-            if len(got) < len(part):
-                tail = " ".join(msg.strip().splitlines()[-3:])[:300]
-                why = ("no Vulkan GPU could run it" if any(k in msg.lower() for k in ("vkcreate", "gpu", "vulkan"))
-                       else f"the upscaler stopped (exit code {code})")
-                raise RuntimeError(f"{why}: {tail}" if tail else why)
+            while True:
+                g, t = tries[ti]
+                code, msg = _run(exe, src, dst, g, t)
+                missing = [b for b in part if not os.path.exists(os.path.join(dst, f"{b[0]}_{b[1]}.png"))]
+                if not missing:
+                    break
+                for b in part:  # only redo the blocks that failed
+                    if b not in missing:
+                        try:
+                            os.remove(os.path.join(src, f"{b[0]}_{b[1]}.png"))
+                        except OSError:
+                            pass
+                why = _why(msg, code)
+                ti += 1
+                if ti >= len(tries):
+                    tail = " ".join(msg.strip().splitlines()[-2:])[:200]
+                    tried = ", ".join(name(x) for x in dict.fromkeys(o for o, _ in tries))
+                    hint = (f" Tried {tried} down to tile size {tries[-1][1]}.")
+                    if gpus and all(any(k in v.lower() for k in LOW_POWER) for v in gpus.values()):
+                        hint += (" Only a built-in (integrated) GPU was found: if this PC has a dedicated graphics "
+                                 "card, turn it on (on ASUS ROG laptops: Armoury Crate > GPU Mode > Standard or "
+                                 "Ultimate, laptop plugged in), close games and other GPU-heavy apps, and rebuild.")
+                    else:
+                        hint += " Close games and other GPU-heavy apps and rebuild."
+                    raise RuntimeError(f"{why}.{hint} (Upscaler said: {tail})" if tail else f"{why}.{hint}")
+                ng, nt = tries[ti]
+                log(f"Satellite upscale: {name(g)} at tile size {t} failed ({why}); "
+                    f"retrying with {name(ng)}, tile size {nt}")
             for bx, by in part:
                 with Image.open(os.path.join(dst, f"{bx}_{by}.png")) as up:
                     up = up.convert("RGB")
@@ -169,12 +241,14 @@ def upscale_sat(sat_root, from_zoom=6, upscaler=None, quality=90, report=None, g
                 f"{el / done * (len(blocks) - done) / 60:.0f} min left)")
     except Exception as e:
         shutil.rmtree(out_dir, ignore_errors=True)
-        rep.append(f"Satellite upscale skipped: {e}. The pack keeps its normal satellite tiles (zoom 0-{from_zoom}).")
+        rep.append(f"Satellite upscale skipped: {e} The pack keeps its normal satellite tiles (zoom 0-{from_zoom}).")
         log(f"Satellite upscale skipped: {e}")
         return from_zoom
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    rep.append(note.format(z=z1, m=MODEL) + f" {4 * n * n} tiles, {(time.time() - t0) / 60:.0f} min.")
+    g, t = tries[ti]
+    rep.append(note.format(z=z1, m=MODEL) + f" {4 * n * n} tiles, {(time.time() - t0) / 60:.0f} min"
+               f" on {name(g)}, tile size {t}.")
     log(f"Satellite upscale: zoom {z1} done")
     return z1
 
@@ -184,11 +258,13 @@ def main():
     ap.add_argument("tiles", help="the pack's tiles/<id> folder (holding sat/)")
     ap.add_argument("--from-zoom", type=int, default=6)
     ap.add_argument("--upscaler", help="path to realesrgan-ncnn-vulkan(.exe)")
-    ap.add_argument("--gpu", type=int, help="GPU number when there are several (default: the upscaler's choice)")
+    ap.add_argument("--gpu", type=int, help="GPU number when there are several (default: try each, dedicated first)")
+    ap.add_argument("--tile", type=int, help="upscaler tile size, 32 or more; smaller uses less GPU memory "
+                                             "(default: 128, stepping down to 64 and 32 if the GPU runs out)")
     ap.add_argument("--quality", type=int, default=90)
     a = ap.parse_args()
     rep = []
-    upscale_sat(os.path.join(a.tiles, "sat"), a.from_zoom, a.upscaler, a.quality, rep, a.gpu)
+    upscale_sat(os.path.join(a.tiles, "sat"), a.from_zoom, a.upscaler, a.quality, rep, a.gpu, a.tile)
     print("\n".join(rep))
 
 
