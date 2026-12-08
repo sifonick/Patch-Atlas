@@ -19,26 +19,17 @@
       "name": "Chernarus",
       "worldSizeMetres": 15360,
       "alignedBaseImageSize": 15360,
-      "normalizedSourceSize": 16384,
+      "normalizedSourceSize": 15360,
       "tileMatrixWidthAtMaxZoom": 64,
       "layers": {
-        "sat": {
-          "tileTemplate": "tiles/chernarus/sat/{z}/{x}/{y}.jpg",
+        "topo": {
+          "tileTemplate": "tiles/chernarus/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
-        },
-        "paper": {
-          "tileTemplate": "tiles/chernarus/paper/{z}/{x}/{y}.jpg",
-          "format": "image/jpeg",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 6,
-          "tilesPerPyramid": 1365
         },
         "roads": {
           "tileTemplate": "tiles/chernarus/roads/{z}/{x}/{y}.webp",
@@ -57,6 +48,24 @@
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
+        },
+        "sat": {
+          "tileTemplate": "tiles/chernarus/sat/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
+        },
+        "paper": {
+          "tileTemplate": "tiles/chernarus/paper/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 5,
+          "maxZoom": 6,
+          "tilesPerPyramid": 1365
         },
         "labels_major": {
           "tileTemplate": "tiles/chernarus/labels_major/{z}/{x}/{y}.webp",
@@ -94,14 +103,6 @@
           "maxZoom": 6,
           "tilesPerPyramid": 5461
         }
-      },
-      "assets": {
-        "base": "repository root",
-        "roads": "data/roads/chernarus_smooth.json",
-        "trees": "data/trees/chernarus_trees.json",
-        "treeChunks": "data/trees/chernarus/index.json",
-        "buildings": "data/buildings/chernarusplus_buildings.json",
-        "paper": "maps/chernarus/paper/chernarus-paper.jpg"
       }
     },
     "livonia": {
