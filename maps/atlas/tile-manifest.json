@@ -402,9 +402,10 @@
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 6,
-          "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "maxNativeZoom": 7,
+          "maxZoom": 7,
+          "tilesPerPyramid": 21845,
+          "aiUpscaled": "zoom 7 made by Real-ESRGAN 2x upscaling; its extra detail is AI-generated"
         }
       }
     }
