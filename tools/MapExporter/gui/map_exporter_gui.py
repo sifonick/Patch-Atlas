@@ -35,6 +35,9 @@ SETTINGS = DATA / "gui-settings.json"
 SITE_URL = "https://patch-atlas.com"
 HELP_URL = "https://github.com/sifonick/Patch-Atlas/blob/main/tools/MapExporter/README.md"
 NO_WINDOW = 0x08000000 if WINDOWS else 0
+# Windows groups taskbar buttons, pins and jump lists by this ID, so the app never shares
+# a button or icon with Python or the DZE Sync app. Keep it the same in a Store package.
+APP_ID = "PatchAtlas.MapExporter"
 
 OFFICIAL = {"chernarusplus": "Chernarus", "enoch": "Livonia", "sakhal": "Sakhal"}
 
@@ -383,7 +386,7 @@ class App:
                           ("patch-atlas.com", lambda: webbrowser.open(SITE_URL))):
             self.button(links, text, cmd, "ghost", 9).pack(side="right")
         if WINDOWS:
-            self.button(links, "Desktop shortcut", self.make_shortcut, "ghost", 9).pack(side="right")
+            self.button(links, "Add shortcuts", self.make_shortcut, "ghost", 9).pack(side="right")
         tk.Frame(r, bg=AMBER, height=3).pack(fill="x")
 
         main = tk.Frame(r, bg=BG)
@@ -984,18 +987,19 @@ class App:
                 self.open_path(Path(self.zip_path).parent)
 
     def make_shortcut(self):
+        """Desktop and Start menu shortcuts with the app's icon and AppUserModelID (see make_shortcuts.ps1)."""
         exe = Path(sys.executable)
         pyw = exe.with_name("pythonw.exe") if exe.name.lower() == "python.exe" else exe
-        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+"
-              "'\\Patch Atlas Map Exporter.lnk');"
-              f"$s.TargetPath='{pyw}';$s.Arguments='\"{Path(__file__).resolve()}\"';"
-              f"$s.WorkingDirectory='{TOOL}';$s.IconLocation='{HERE / 'brand' / 'icon.ico'}';$s.Save()")
-        r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                           creationflags=NO_WINDOW)
-        if r.returncode == 0:
-            messagebox.showinfo(APP, "Added \"Patch Atlas Map Exporter\" to your desktop.", parent=self.root)
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                            str(HERE / "make_shortcuts.ps1"), "-Target", str(pyw), "-Script", str(Path(__file__).resolve()),
+                            "-Icon", str(HERE / "brand" / "icon.ico"), "-WorkDir", str(TOOL), "-AppId", APP_ID],
+                           capture_output=True, text=True, creationflags=NO_WINDOW)
+        if r.returncode == 0 and r.stdout.strip():
+            messagebox.showinfo(APP, "Added \"Patch Atlas Map Exporter\" to your desktop and Start menu.\n\n"
+                                     "To pin it to the taskbar, right-click the Start menu entry and choose Pin to taskbar.",
+                                parent=self.root)
         else:
-            messagebox.showwarning(APP, "Couldn't make the shortcut:\n" + (r.stderr or r.stdout)[-400:], parent=self.root)
+            messagebox.showwarning(APP, "Couldn't make the shortcuts:\n" + (r.stderr or r.stdout)[-400:], parent=self.root)
 
     def on_close(self):
         if self.running:
@@ -1104,8 +1108,11 @@ def main():
     if WINDOWS:
         try:
             import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)   # before any window
+        except Exception:
+            pass
+        try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PatchAtlas.MapExporter")
         except Exception:
             pass
     load_fonts()
@@ -1116,9 +1123,12 @@ def main():
     root.minsize(1060, 720)
     try:
         if WINDOWS:
+            # the .ico holds every size (16 to 256, with a simpler drawing at 16-32), so Windows picks
+            # the right one for the title bar, taskbar and Alt+Tab
             root.iconbitmap(default=str(HERE / "brand" / "icon.ico"))
         else:
-            root.iconphoto(True, tk.PhotoImage(file=str(HERE / "brand" / "icon-64.png")))
+            root._pa_icons = [tk.PhotoImage(file=str(HERE / "brand" / f)) for f in ("icon-256.png", "icon-64.png")]
+            root.iconphoto(True, *root._pa_icons)
     except tk.TclError:
         pass
     if WINDOWS:   # dark title bar to match (Windows 10 20H1+ / 11)

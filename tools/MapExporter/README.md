@@ -50,7 +50,8 @@ The app runs `Export-Map.ps1` with the same options described below, so everythi
 still applies. It needs Python 3 (python.org); the .bat opens the download page if it's
 missing, and the app installs numpy and Pillow for the pack builder if they're missing.
 **Stop** ends the export and tidies the temporary server files; starting again carries on
-from the last finished pass. The **Desktop shortcut** button adds a shortcut with the PA icon.
+from the last finished pass. The **Add shortcuts** button adds Desktop and Start menu shortcuts with the app's own icon
+and AppUserModelID (`PatchAtlas.MapExporter`), so it gets its own taskbar button and pin.
 Settings are remembered in `%APPDATA%\PatchAtlas\MapExporter`.
 
 ## Export a map from the command line
@@ -194,6 +195,7 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 | File | Purpose |
 | --- | --- |
 | `road_joins.py` | joins road and footpath ends that stop short (run by the builder; can also fix an existing pack's road files: `py -3 road_joins.py <roads.json> <footpaths.json> --in-place`) |
+| `msix/` | the app's icons at the sizes Windows and the Microsoft Store use (`Square44x44Logo.targetsize-*`, `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`, 1080 px listing logo), for a future Store package |
 | `Open Map Exporter.bat`, `gui/` | the Map Exporter app (`gui/map_exporter_gui.py`, Patch Atlas logo and colours, Barlow fonts under the SIL Open Font License) |
 | `Start-Map-Export.bat`, `Export-Map.ps1` | launcher: temporary mission, server start, progress, clean-up |
 | `mission-template.c` | the in-game exporter (Enforce Script) |
