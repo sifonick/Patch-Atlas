@@ -53,7 +53,6 @@ from road_joins import join_ends  # noqa: E402
 from road_pieces import build_piece_roads, extend_ends  # noqa: E402
 from road_tidy import tidy  # noqa: E402
 from sat_tiles import build_sat_tiles  # noqa: E402
-from sat_upscale import upscale_sat  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
 # --------------------------------------------------------------------------- rules
@@ -1037,20 +1036,17 @@ def sat_sources(exp, given):
     return []
 
 
-def tile_manifest_entry(map_id, name, size, max_zoom, sat=False, sat_zoom=None, sat_ai=False):
+def tile_manifest_entry(map_id, name, size, max_zoom, sat=False):
     def layer(n, ext, fmt, mz=max_zoom):
         return {"tileTemplate": f"tiles/{map_id}/{n}/{{z}}/{{x}}/{{y}}.{ext}", "format": fmt, "tileSize": 256,
                 "minZoom": 0, "maxNativeZoom": mz, "maxZoom": mz,
                 "tilesPerPyramid": sum(4 ** z for z in range(mz + 1))}
-    sat_layer = layer("sat", "jpg", "image/jpeg", sat_zoom or max_zoom)
-    if sat_ai:
-        sat_layer["aiUpscaled"] = f"zoom {sat_zoom} made by Real-ESRGAN 2x upscaling; its extra detail is AI-generated"
     return {map_id: {"name": name, "worldSizeMetres": size, "alignedBaseImageSize": size, "normalizedSourceSize": size,
                      "tileMatrixWidthAtMaxZoom": 2 ** max_zoom,
                      "layers": {"topo": layer("topo", "jpg", "image/jpeg"),
                                 "roads": layer("roads", "webp", "image/webp"),
                                 "buildings": layer("buildings", "webp", "image/webp"),
-                                **({"sat": sat_layer} if sat else {})}}}
+                                **({"sat": layer("sat", "jpg", "image/jpeg")} if sat else {})}}}
 
 
 # --------------------------------------------------------------------------- install into a repo
@@ -1099,15 +1095,6 @@ def main():
     ap.add_argument("--no-sat", action="store_true", help="with --tiles: skip the satellite layer")
     ap.add_argument("--sat-quality", type=int, default=90, help="JPEG quality of the satellite tiles, 1-95 (default 90)")
     ap.add_argument("--sat-sharpen", action="store_true", help="lightly sharpen the satellite image (crisper edges)")
-    ap.add_argument("--sat-upscale", action="store_true",
-                    help="add one more satellite zoom level by AI upscaling (Real-ESRGAN, any Vulkan GPU: AMD, "
-                         "NVIDIA or Intel). The extra detail is AI-generated. 16 km map: ~300 MB more, 10-40 min")
-    ap.add_argument("--upscaler", help="path to realesrgan-ncnn-vulkan (default: upscaler/ next to this tool, "
-                                       "downloaded on first use on Windows)")
-    ap.add_argument("--upscale-gpu", type=int, help="with --sat-upscale: GPU number to use (default: try each, "
-                                                     "dedicated first)")
-    ap.add_argument("--upscale-tile", type=int, help="with --sat-upscale: upscaler tile size, 32 or more; smaller "
-                                                      "uses less GPU memory (default: 128, then 64, then 32)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
     ap.add_argument("--no-zip", action="store_true", help="skip the zip")
     ap.add_argument("--install", metavar="REPO", help="also copy the pack into a DayZ-Mod-Teamhub checkout and update its indexes")
@@ -1260,13 +1247,7 @@ def main():
                     shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
                     report.append(f"Satellite: failed ({type(e).__name__}: {e}); the pack has no sat layer.")
                     log(f"Satellite: failed ({e})")
-            sat_zoom = a.max_zoom
-            if n_sat and a.sat_upscale:
-                sat_zoom = upscale_sat(os.path.join(root, "sat"), a.max_zoom, a.upscaler,
-                                       max(1, min(95, a.sat_quality)), report,
-                                       a.upscale_gpu, a.upscale_tile)
-            manifest_entry = tile_manifest_entry(map_id, map_name, exp.size, a.max_zoom, sat=n_sat > 0,
-                                                 sat_zoom=sat_zoom, sat_ai=sat_zoom > a.max_zoom)
+            manifest_entry = tile_manifest_entry(map_id, map_name, exp.size, a.max_zoom, sat=n_sat > 0)
             write_json(os.path.join(out, "maps", "atlas", f"tile-manifest-{map_id}.json"), {"maps": manifest_entry}, compact=False)
             pack["files"]["tiles"] = f"maps/atlas/tiles/{map_id}/{{layer}}/{{z}}/{{x}}/{{y}}"
             pack["files"]["tileManifestEntry"] = f"maps/atlas/tile-manifest-{map_id}.json"
