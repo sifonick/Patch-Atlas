@@ -244,6 +244,11 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
             if entry:
                 entry = json.loads(json.dumps(entry).replace(f"tiles/{pid}/", f"tiles/{key}/"))
                 entry["name"] = map_name
+                lay = entry.get("layers") or {}
+                if "sat" not in lay and "topo" in lay:
+                    # no satellite imagery in this pack: the relief base stands in for it, so every
+                    # map view (2D, 3D, public map) shows a base map instead of empty satellite tiles
+                    lay["sat"] = dict(lay["topo"], standIn="topo")
                 manifest_entry = entry
 
     files = pack.get("files") or {}
