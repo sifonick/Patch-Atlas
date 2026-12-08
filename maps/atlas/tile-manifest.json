@@ -396,6 +396,16 @@
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
+        },
+        "sat": {
+          "tileTemplate": "tiles/custommap2/topo/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461,
+          "standIn": "topo"
         }
       }
     }
