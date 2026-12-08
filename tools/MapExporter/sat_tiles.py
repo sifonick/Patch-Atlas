@@ -801,8 +801,20 @@ class SatSource:
         return out
 
 
-def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, quality=84):
+def _save_jpg(img, path, quality):
+    """Full-colour JPEG (no chroma subsampling: keeps roads, shores and field edges crisp)."""
+    img.save(path, quality=quality, subsampling=0, optimize=True)
+
+
+def _sharpen(arr):
+    """Light unsharp mask for the finest level: crisper edges, no new detail."""
+    from PIL import ImageFilter
+    return np.asarray(Image.fromarray(arr).filter(ImageFilter.UnsharpMask(radius=1.2, percent=55, threshold=3)))
+
+
+def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, quality=90, sharpen=False):
     """Write maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg under out_root (= the tiles/<id> folder).
+    quality: JPEG quality (90 by default, full colour). sharpen: light unsharp mask on the finest level.
     Returns the number of max-zoom tiles written, or 0 when no imagery was found."""
     rep = report if report is not None else []
     log("Satellite: looking for the map's satellite layer")
@@ -837,7 +849,7 @@ def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, qua
         src.cache.clear()
     L = src.lay
     log(f"Satellite: {len(g['tiles'])} squares in {g['folder']}, {tm:.2f} m per pixel, layout from {L['source']}")
-    rep.append(f"Satellite: {len(g['tiles'])} squares from {g['folder']} ({tm:.2f} m/px source), layout from {L['source']}; tiles z0-{max_zoom}.")
+    rep.append(f"Satellite: {len(g['tiles'])} squares from {g['folder']} ({tm:.2f} m/px source), layout from {L['source']}; tiles z0-{max_zoom}, JPEG quality {quality}{', sharpened' if sharpen else ''}.")
     mpp = size / S
     rows_by_z = sorted(src.rows)
     for ty in range(n):
@@ -846,10 +858,12 @@ def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, qua
         need = [(i, j) for j in rows_by_z if src.zcore[j][0] < z_top and src.zcore[j][1] > z_bot for i in src.cols]
         src.prefetch(need)
         band = src.render_band(z_top, z_bot, 0, size, S, 256)
+        if sharpen:
+            band = _sharpen(band)
         for tx in range(n):
             p = os.path.join(out_root, "sat", str(max_zoom), str(tx), f"{ty}.jpg")
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            Image.fromarray(band[:, tx * 256:(tx + 1) * 256]).save(p, quality=quality)
+            _save_jpg(Image.fromarray(band[:, tx * 256:(tx + 1) * 256]), p, quality)
         js = [j for j in rows_by_z if src.zcore[j][1] > z_bot]
         if js:
             src.drop_rows_above(min(js))
@@ -868,7 +882,7 @@ def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, qua
                             canvas.paste(im.convert("RGB"), (dx * 256, dy * 256))
                 p = os.path.join(out_root, "sat", str(z), str(tx), f"{ty}.jpg")
                 os.makedirs(os.path.dirname(p), exist_ok=True)
-                canvas.resize((256, 256), Image.LANCZOS).save(p, quality=quality)
+                _save_jpg(canvas.resize((256, 256), Image.LANCZOS), p, quality)
         log(f"Satellite: zoom {z} done")
     return n * n
 
@@ -880,6 +894,8 @@ def main():
     ap.add_argument("--size", type=float, required=True, help="world size in metres")
     ap.add_argument("--out", help="tiles folder to write (sat/{z}/{x}/{y}.jpg go inside)")
     ap.add_argument("--max-zoom", type=int, default=6)
+    ap.add_argument("--quality", type=int, default=90, help="JPEG quality, 1-95 (default 90)")
+    ap.add_argument("--sharpen", action="store_true", help="lightly sharpen the finest level")
     ap.add_argument("--preview", help="write one stitched image of the whole map instead (e.g. sat.jpg)")
     ap.add_argument("--preview-px", type=int, default=4096)
     a = ap.parse_args()
@@ -898,7 +914,7 @@ def main():
     if not a.out:
         sys.exit("--out or --preview is needed")
     rep = []
-    build_sat_tiles(a.sources, a.world, a.size, a.out, a.max_zoom, rep)
+    build_sat_tiles(a.sources, a.world, a.size, a.out, a.max_zoom, rep, a.quality, a.sharpen)
     print("\n".join(rep))
 
 

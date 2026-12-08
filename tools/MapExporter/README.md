@@ -124,7 +124,11 @@ all read in plain Python, nothing else to install), cuts away the overlaps and w
 * Maps whose PBOs are protected (encrypted) can't be read; the report says so and the pack simply
   has no sat layer, as before. The website then shows the topo base instead.
 * To check a map's imagery on its own: `py -3 sat_tiles.py "<mod folder>" --world deerisle --size 16384 --preview sat.jpg`.
-* A satellite layer adds roughly 60 to 120 MB to a 16 km map's pack.
+* Tiles are saved as full-colour JPEG at quality 90 (`--sat-quality` to change). `--sat-sharpen` (or
+  *Sharpen the satellite image* in the app, `-SatSharpen` for Export-Map.ps1) lightly sharpens the finest level.
+* Detail is capped by the map's own texture: the report gives its metres per pixel. At 1 m/px, zoom 6
+  already shows every pixel of a 16 km map.
+* A satellite layer adds roughly 70 to 130 MB to a 16 km map's pack.
 
 ## What's in a pack
 
