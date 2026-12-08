@@ -4,7 +4,7 @@
   "encoding": "terrarium",
   "tileSize": 256,
   "minzoom": 0,
-  "maxzoom": 5,
+  "maxzoom": 6,
   "referenceZoom": 0,
   "pixelEdges": [
     0,
@@ -19,6 +19,6 @@
     16384
   ],
   "minHeight": 92.01,
-  "maxHeight": 1423.71,
-  "sourceSpacingMetres": 2.0
+  "maxHeight": 1423.75,
+  "sourceSpacingMetres": 1.0
 }
