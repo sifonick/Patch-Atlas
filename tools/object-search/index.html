@@ -320,7 +320,7 @@ body.inspecting{--inspector-width:min(43vw,600px);padding-inline-end:var(--inspe
       <button class="btn primary" id="xPlace" type="button" title="Open the main map and click to put each object where you want it">Place on the map.</button>
       <button class="btn" id="xDze" type="button">Download .dze (DayZ Editor)</button>
       <button class="btn" id="xJson" type="button">Download Object Spawner JSON</button>
-      <button class="btn" id="xCopy" type="button">Copy editor identifiers</button>
+      <button class="btn" id="xCopy" type="button" title="One per line, as typed in DayZ Editor's search box">Copy names for editor search</button>
       <button class="btn" id="xPaths" type="button">Copy full model paths</button>
       <button class="btn warn" id="xClear" type="button">Clear list</button>
     </div>
@@ -443,6 +443,13 @@ function modelPath(it){
 }
 function editorType(it){
   return it.class && !/^PA_/i.test(it.class) ? it.class : modelPath(it);
+}
+// What to type in DayZ Editor's search box: a real config class as it is,
+// otherwise just the model's file name (the editor lists bare models by file name,
+// so a full DZ/... path finds nothing there).
+function editorSearch(it){
+  if (it.class && !/^PA_/i.test(it.class)) return it.class;
+  return modelPath(it).split('/').pop();
 }
 function exportType(it){
   const type = modelPath(it) || editorType(it);
@@ -940,7 +947,7 @@ function openItem(id, keepFocus){
   const paRow = isPaClass(it) ? [['PA mod class', it.class + ' (needs the Patch Atlas Objects mod)']] : [];
   const rows = [];
   if (it.description) rows.push(['About', it.description]);
-  rows.push(['Editor identifier', (editorType(it) || 'Not known') + src], ...paRow, ['Model file', modelPath(it) || 'Not known']);
+  rows.push(['Editor search', (editorSearch(it) || 'Not known') + src], ...paRow, ['Model file', modelPath(it) || 'Not known']);
   const primaryCount = rows.length;
   if (it.objectType) rows.push(['Type', it.objectType]);
   if (it.alsoCalled.length) rows.push(['Also called', it.alsoCalled.join(', ')]);
@@ -955,8 +962,8 @@ function openItem(id, keepFocus){
   $('dExtra').innerHTML = facts(rows.slice(primaryCount));
   const acts = [];
   acts.push(`<button class="btn" data-list aria-pressed="${inList(it)}">${inList(it) ? 'In my list �' : 'Add to my list'}</button>`);
-  if (editorType(it)) acts.push(`<button class="btn primary" data-copy="class">Copy editor identifier</button>`);
-  if (it.model) acts.push(`<button class="btn${it.class ? '' : ' primary'}" data-copy="model">Copy model path</button>`);
+  if (editorSearch(it)) acts.push(`<button class="btn primary" data-copy="class" title="Paste into DayZ Editor's search box">Copy for editor search</button>`);
+  if (it.model) acts.push(`<button class="btn" data-copy="model" title="Full DZ/... path, for files and lists that load by path">Copy full model path</button>`);
   if (shownPic(it)) acts.push(`<button class="btn" data-copy="img">Copy image link</button>`);
   // loose rounds and their box: one entry, a button for each
   const loose = it.pairOf !== undefined ? items[it.pairOf] : it, box = loose && loose.pair !== undefined ? items[loose.pair] : null;
@@ -1185,7 +1192,7 @@ $('lsheet').addEventListener('change', e => {
 });
 $('xDze').addEventListener('click', () => exportAs('dze'));
 $('xJson').addEventListener('click', () => exportAs('json'));
-$('xCopy').addEventListener('click', () => copy(listed().map(({it}) => editorType(it)).join('\n'), 'editor identifiers'));
+$('xCopy').addEventListener('click', () => copy(listed().map(({it}) => editorSearch(it)).join('\n'), 'names for editor search'));
 $('xPaths').addEventListener('click', () => {
   const entries = listed();
   if (!entries.length) return xNote('Your list is empty.');
@@ -1278,8 +1285,8 @@ $('close').addEventListener('click', closeSheet);
 document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if ($('lsheet').classList.contains('open')) closeList(); else if ($('vsheet').classList.contains('open')) closeVis(); else closeSheet(); } });
 $('dActions').addEventListener('click', e => {
   const it = items[+$('dActions').dataset.id], b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.copy === 'class') copy(editorType(it), 'editor identifier');
-  else if (b.dataset.copy === 'model') copy(modelPath(it), 'model path');
+  if (b.dataset.copy === 'class') copy(editorSearch(it), 'name for editor search');
+  else if (b.dataset.copy === 'model') copy(modelPath(it), 'full model path');
   else if (b.dataset.copy === 'img' && shownPic(it)) copy($('dPhoto').querySelector('img')?.src || imgUrl(shownPic(it)), 'image link');
   else if ('hide' in b.dataset || 'unhide' in b.dataset){
     const hide = 'hide' in b.dataset;
