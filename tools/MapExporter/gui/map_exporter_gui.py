@@ -35,6 +35,9 @@ SETTINGS = DATA / "gui-settings.json"
 SITE_URL = "https://patch-atlas.com"
 HELP_URL = "https://github.com/sifonick/Patch-Atlas/blob/main/tools/MapExporter/README.md"
 NO_WINDOW = 0x08000000 if WINDOWS else 0
+# Windows groups taskbar buttons, pins and jump lists by this ID, so the app never shares
+# a button or icon with Python or the DZE Sync app. Keep it the same in a Store package.
+APP_ID = "PatchAtlas.MapExporter"
 
 OFFICIAL = {"chernarusplus": "Chernarus", "enoch": "Livonia", "sakhal": "Sakhal"}
 
@@ -218,6 +221,9 @@ class Progress:
         (re.compile(r"Road pieces|Roads from road pieces"), 4, 0.45),
         (re.compile(r"Tiles: preparing topo base"), 4, 0.55),
         (re.compile(r"Tiles: zoom (\d+) done"), 4, "zoom"),
+        (re.compile(r"Satellite: looking"), 4, 0.80),
+        (re.compile(r"Satellite: row (\d+)/(\d+)"), 4, "sat"),
+        (re.compile(r"Satellite: zoom (\d+) done"), 4, 0.95),
         (re.compile(r"Pack: .+\.zip"), 4, 0.98),
         (re.compile(r"^\s*(\[[\d:]+\]\s*)?Done\.\s*$"), 4, 1.0),
     ]
@@ -242,7 +248,9 @@ class Progress:
             elif how == "roads":
                 f = 0.2 + 0.25 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how == "zoom":
-                f = 0.55 + 0.4 * (int(m.group(1)) + 1) / 7.0
+                f = 0.55 + 0.25 * (int(m.group(1)) + 1) / 7.0
+            elif how == "sat":
+                f = 0.80 + 0.14 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how is None:
                 f = 0.0 if stage != self.stage else self.frac
             else:
@@ -378,7 +386,7 @@ class App:
                           ("patch-atlas.com", lambda: webbrowser.open(SITE_URL))):
             self.button(links, text, cmd, "ghost", 9).pack(side="right")
         if WINDOWS:
-            self.button(links, "Desktop shortcut", self.make_shortcut, "ghost", 9).pack(side="right")
+            self.button(links, "Add shortcuts", self.make_shortcut, "ghost", 9).pack(side="right")
         tk.Frame(r, bg=AMBER, height=3).pack(fill="x")
 
         main = tk.Frame(r, bg=BG)
@@ -443,7 +451,12 @@ class App:
         tk.Checkbutton(b, text="Include map imagery (tiles)", variable=self.tiles, font=self.FS(10), bg=SURFACE,
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
                        highlightthickness=0, bd=0).pack(anchor="w")
-        self.label(b, "Draws the map's own base map. Needed for custom maps; adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
+        self.label(b, "Base map plus the satellite image from the map mod. Adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
+        self.sat_sharpen = tk.BooleanVar()
+        tk.Checkbutton(b, text="Sharpen the satellite image", variable=self.sat_sharpen, font=self.FS(10), bg=SURFACE,
+                       fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
+                       highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
+        self.label(b, "Crisper roads and edges. It can't add detail the map doesn't have.", 9, MUTED).pack(anchor="w", padx=(48, 0))
         row = tk.Frame(b, bg=SURFACE)
         row.pack(fill="x", pady=(10, 0))
         self.label(row, "Save to", semi=True).pack(side="left", padx=(0, 12))
@@ -539,6 +552,7 @@ class App:
         self.world.set(c.get("world", ""))
         self.map_name.set(c.get("map_name", ""))
         self.tiles.set(bool(c.get("tiles", True)))
+        self.sat_sharpen.set(bool(c.get("sat_sharpen", False)))
         self.out.set(c.get("out") or str(TOOL / "Exports"))
         self.height_spacing.set(str(c.get("height_spacing", 4)))
         self.port.set(str(c.get("port", 2462)))
@@ -549,7 +563,7 @@ class App:
 
     def remember(self):
         self.cfg.update(server=self.server.get().strip(), world=self.world.get().strip(), map_name=self.map_name.get().strip(),
-                        tiles=self.tiles.get(), out=self.out.get().strip(), mods=self.mods,
+                        tiles=self.tiles.get(), sat_sharpen=self.sat_sharpen.get(), out=self.out.get().strip(), mods=self.mods,
                         height_spacing=self.height_spacing.get(), port=self.port.get().strip(),
                         auto_world=self.auto_world, auto_name=self.auto_name)
         save_settings(self.cfg)
@@ -751,6 +765,8 @@ class App:
             args += ["-MapName", self.map_name.get().strip()]
         if self.tiles.get():
             args.append("-Tiles")
+            if self.sat_sharpen.get():
+                args.append("-SatSharpen")
         test = os.environ.get("PA_EXPORTER_TEST_CMD")
         if test:
             return json.loads(test) + args
@@ -979,18 +995,19 @@ class App:
                 self.open_path(Path(self.zip_path).parent)
 
     def make_shortcut(self):
+        """Desktop and Start menu shortcuts with the app's icon and AppUserModelID (see make_shortcuts.ps1)."""
         exe = Path(sys.executable)
         pyw = exe.with_name("pythonw.exe") if exe.name.lower() == "python.exe" else exe
-        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+"
-              "'\\Patch Atlas Map Exporter.lnk');"
-              f"$s.TargetPath='{pyw}';$s.Arguments='\"{Path(__file__).resolve()}\"';"
-              f"$s.WorkingDirectory='{TOOL}';$s.IconLocation='{HERE / 'brand' / 'icon.ico'}';$s.Save()")
-        r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                           creationflags=NO_WINDOW)
-        if r.returncode == 0:
-            messagebox.showinfo(APP, "Added \"Patch Atlas Map Exporter\" to your desktop.", parent=self.root)
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                            str(HERE / "make_shortcuts.ps1"), "-Target", str(pyw), "-Script", str(Path(__file__).resolve()),
+                            "-Icon", str(HERE / "brand" / "icon.ico"), "-WorkDir", str(TOOL), "-AppId", APP_ID],
+                           capture_output=True, text=True, creationflags=NO_WINDOW)
+        if r.returncode == 0 and r.stdout.strip():
+            messagebox.showinfo(APP, "Added \"Patch Atlas Map Exporter\" to your desktop and Start menu.\n\n"
+                                     "To pin it to the taskbar, right-click the Start menu entry and choose Pin to taskbar.",
+                                parent=self.root)
         else:
-            messagebox.showwarning(APP, "Couldn't make the shortcut:\n" + (r.stderr or r.stdout)[-400:], parent=self.root)
+            messagebox.showwarning(APP, "Couldn't make the shortcuts:\n" + (r.stderr or r.stdout)[-400:], parent=self.root)
 
     def on_close(self):
         if self.running:
@@ -1099,8 +1116,11 @@ def main():
     if WINDOWS:
         try:
             import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)   # before any window
+        except Exception:
+            pass
+        try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PatchAtlas.MapExporter")
         except Exception:
             pass
     load_fonts()
@@ -1111,9 +1131,12 @@ def main():
     root.minsize(1060, 720)
     try:
         if WINDOWS:
+            # the .ico holds every size (16 to 256, with a simpler drawing at 16-32), so Windows picks
+            # the right one for the title bar, taskbar and Alt+Tab
             root.iconbitmap(default=str(HERE / "brand" / "icon.ico"))
         else:
-            root.iconphoto(True, tk.PhotoImage(file=str(HERE / "brand" / "icon-64.png")))
+            root._pa_icons = [tk.PhotoImage(file=str(HERE / "brand" / f)) for f in ("icon-256.png", "icon-64.png")]
+            root.iconphoto(True, *root._pa_icons)
     except tk.TclError:
         pass
     if WINDOWS:   # dark title bar to match (Windows 10 20H1+ / 11)

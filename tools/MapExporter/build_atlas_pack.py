@@ -25,6 +25,7 @@ Output, inside <export folder>/pack/ and zipped as PatchAtlas-<id>-pack.zip:
     maps/<id>/elevation/<id>_height16.png      full-resolution 16-bit heightmap
     with --tiles also:
     maps/atlas/tiles/<id>/{topo,roads,buildings}/{z}/{x}/{y}.(jpg|webp)
+    maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg  the map's own satellite image, when its PBOs are found
     maps/atlas/tile-manifest-<id>.json         manifest entry for the tiles above
 
 Requires Python 3.9+, numpy and Pillow:  py -3 -m pip install numpy pillow
@@ -51,6 +52,7 @@ sys.path.insert(0, HERE)
 from road_joins import join_ends  # noqa: E402
 from road_pieces import build_piece_roads, extend_ends  # noqa: E402
 from road_tidy import tidy  # noqa: E402
+from sat_tiles import build_sat_tiles  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
 # --------------------------------------------------------------------------- rules
@@ -1023,7 +1025,18 @@ def render_tiles(exp, rules, out_root, map_id, max_zoom, heights, roads, foot, b
     return count
 
 
-def tile_manifest_entry(map_id, name, size, max_zoom):
+def sat_sources(exp, given):
+    """Where to look for the map's PBOs: --sat-from, else mods.txt written by Export-Map.ps1."""
+    if given:
+        return [p for p in given.split(";") if p.strip()]
+    p = exp.path("mods.txt")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8-sig", errors="replace") as f:
+            return [ln.strip() for ln in f if ln.strip()]
+    return []
+
+
+def tile_manifest_entry(map_id, name, size, max_zoom, sat=False):
     def layer(n, ext, fmt):
         return {"tileTemplate": f"tiles/{map_id}/{n}/{{z}}/{{x}}/{{y}}.{ext}", "format": fmt, "tileSize": 256,
                 "minZoom": 0, "maxNativeZoom": max_zoom, "maxZoom": max_zoom,
@@ -1032,7 +1045,8 @@ def tile_manifest_entry(map_id, name, size, max_zoom):
                      "tileMatrixWidthAtMaxZoom": 2 ** max_zoom,
                      "layers": {"topo": layer("topo", "jpg", "image/jpeg"),
                                 "roads": layer("roads", "webp", "image/webp"),
-                                "buildings": layer("buildings", "webp", "image/webp")}}}
+                                "buildings": layer("buildings", "webp", "image/webp"),
+                                **({"sat": layer("sat", "jpg", "image/jpeg")} if sat else {})}}}
 
 
 # --------------------------------------------------------------------------- install into a repo
@@ -1075,6 +1089,12 @@ def main():
     ap.add_argument("--rules", help="atlas-rules.json overriding the classification rules")
     ap.add_argument("--tiles", action="store_true", help="also render topo, road and building raster tiles")
     ap.add_argument("--max-zoom", type=int, default=6, help="highest zoom for --tiles (default 6)")
+    ap.add_argument("--sat-from", metavar="FOLDERS",
+                    help="with --tiles: mod folders (or .pbo files) holding the map, separated by ';', to take its "
+                         "satellite image from (default: the folders listed in <export>/mods.txt)")
+    ap.add_argument("--no-sat", action="store_true", help="with --tiles: skip the satellite layer")
+    ap.add_argument("--sat-quality", type=int, default=90, help="JPEG quality of the satellite tiles, 1-95 (default 90)")
+    ap.add_argument("--sat-sharpen", action="store_true", help="lightly sharpen the satellite image (crisper edges)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
     ap.add_argument("--no-zip", action="store_true", help="skip the zip")
     ap.add_argument("--install", metavar="REPO", help="also copy the pack into a DayZ-Mod-Teamhub checkout and update its indexes")
@@ -1213,11 +1233,25 @@ def main():
         else:
             root = os.path.join(out, "maps", "atlas", "tiles", map_id)
             n_tiles = render_tiles(exp, rules, root, map_id, a.max_zoom, heights, roads, foot, bj)
-            manifest_entry = tile_manifest_entry(map_id, map_name, exp.size, a.max_zoom)
+            n_sat = 0
+            sat_src = sat_sources(exp, a.sat_from)
+            if a.no_sat:
+                pass
+            elif not sat_src:
+                report.append("Satellite: no map folders given (--sat-from or mods.txt), so the pack has no sat layer.")
+            else:
+                try:
+                    n_sat = build_sat_tiles(sat_src, exp.world, exp.size, root, a.max_zoom, report,
+                                            max(1, min(95, a.sat_quality)), a.sat_sharpen)
+                except Exception as e:  # imagery is a bonus: never lose the rest of the pack over it
+                    shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
+                    report.append(f"Satellite: failed ({type(e).__name__}: {e}); the pack has no sat layer.")
+                    log(f"Satellite: failed ({e})")
+            manifest_entry = tile_manifest_entry(map_id, map_name, exp.size, a.max_zoom, sat=n_sat > 0)
             write_json(os.path.join(out, "maps", "atlas", f"tile-manifest-{map_id}.json"), {"maps": manifest_entry}, compact=False)
             pack["files"]["tiles"] = f"maps/atlas/tiles/{map_id}/{{layer}}/{{z}}/{{x}}/{{y}}"
             pack["files"]["tileManifestEntry"] = f"maps/atlas/tile-manifest-{map_id}.json"
-            report.append(f"Raster tiles: topo, roads and buildings, z0-{a.max_zoom} ({n_tiles} per layer).")
+            report.append(f"Raster tiles: topo, roads and buildings{', satellite' if n_sat else ''}, z0-{a.max_zoom} ({n_tiles} per layer).")
 
     pack["rules"] = rules
     write_json(os.path.join(out, "pack.json"), pack, compact=False)
