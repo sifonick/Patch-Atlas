@@ -196,27 +196,18 @@
     "nasdara": {
       "name": "Nasdara",
       "worldSizeMetres": 16384,
-      "alignedBaseImageSize": 8064,
-      "normalizedSourceSize": 8192,
-      "tileMatrixWidthAtMaxZoom": 32,
+      "alignedBaseImageSize": 16384,
+      "normalizedSourceSize": 16384,
+      "tileMatrixWidthAtMaxZoom": 64,
       "layers": {
-        "sat": {
-          "tileTemplate": "tiles/nasdara/sat/{z}/{x}/{y}.jpg",
+        "topo": {
+          "tileTemplate": "tiles/nasdara/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 5,
-          "tilesPerPyramid": 1365
-        },
-        "paper": {
-          "tileTemplate": "tiles/nasdara/paper/{z}/{x}/{y}.jpg",
-          "format": "image/jpeg",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 5,
-          "tilesPerPyramid": 1365
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
         },
         "roads": {
           "tileTemplate": "tiles/nasdara/roads/{z}/{x}/{y}.webp",
@@ -232,40 +223,13 @@
           "format": "image/webp",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 5,
-          "tilesPerPyramid": 1365
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
         },
-        "labels_major": {
-          "tileTemplate": "tiles/nasdara/labels_major/{z}/{x}/{y}.webp",
-          "format": "image/webp",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 5,
-          "tilesPerPyramid": 1365
-        },
-        "labels_minor": {
-          "tileTemplate": "tiles/nasdara/labels_minor/{z}/{x}/{y}.webp",
-          "format": "image/webp",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 5,
-          "tilesPerPyramid": 1365
-        },
-        "labels_village": {
-          "tileTemplate": "tiles/nasdara/labels_village/{z}/{x}/{y}.webp",
-          "format": "image/webp",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 5,
-          "tilesPerPyramid": 1365
-        },
-        "trees": {
-          "tileTemplate": "tiles/nasdara/trees/{z}/{x}/{y}.webp",
-          "format": "image/webp",
+        "sat": {
+          "tileTemplate": "tiles/nasdara/sat/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
           "maxNativeZoom": 6,

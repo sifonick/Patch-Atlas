@@ -1,0 +1,1100 @@
+{
+  "mapId": "nasdara",
+  "worldSizeMetres": 16384,
+  "coordinates": "[X east, Z north] metres",
+  "tiers": "major = capitals, minor = cities, village, local = everything else (hills, bays, local names)",
+  "labels": [
+    {
+      "name": "Dashtabad",
+      "type": "City",
+      "tier": "minor",
+      "x": 10655.26,
+      "z": 10792.06
+    },
+    {
+      "name": "Kamar Zir",
+      "type": "City",
+      "tier": "minor",
+      "x": 9432.28,
+      "z": 11924.5
+    },
+    {
+      "name": "Shah Yailaq",
+      "type": "City",
+      "tier": "minor",
+      "x": 10333.55,
+      "z": 8225.88
+    },
+    {
+      "name": "Bam-e Sabz",
+      "type": "City",
+      "tier": "minor",
+      "x": 8739.63,
+      "z": 8571.58
+    },
+    {
+      "name": "Pesh Kuh",
+      "type": "City",
+      "tier": "minor",
+      "x": 3714.2,
+      "z": 10925.46
+    },
+    {
+      "name": "Gandomabad",
+      "type": "City",
+      "tier": "minor",
+      "x": 7871.3,
+      "z": 12477.46
+    },
+    {
+      "name": "Khorramabad",
+      "type": "City",
+      "tier": "minor",
+      "x": 4633.82,
+      "z": 10833.49
+    },
+    {
+      "name": "Sabzabad",
+      "type": "City",
+      "tier": "minor",
+      "x": 6853.53,
+      "z": 7403.95
+    },
+    {
+      "name": "No Abad",
+      "type": "City",
+      "tier": "minor",
+      "x": 7020.87,
+      "z": 5018.86
+    },
+    {
+      "name": "Gard Abad",
+      "type": "City",
+      "tier": "minor",
+      "x": 11084.32,
+      "z": 7627.79
+    },
+    {
+      "name": "Kucha Dar",
+      "type": "City",
+      "tier": "minor",
+      "x": 4511.5,
+      "z": 10148.53
+    },
+    {
+      "name": "Bustanshahr",
+      "type": "City",
+      "tier": "minor",
+      "x": 7360.54,
+      "z": 5641.76
+    },
+    {
+      "name": "Dar-e Ardis",
+      "type": "City",
+      "tier": "minor",
+      "x": 3435.57,
+      "z": 4933.08
+    },
+    {
+      "name": "OKB-754",
+      "type": "City",
+      "tier": "minor",
+      "x": 6907.66,
+      "z": 10058.47
+    },
+    {
+      "name": "Shinkalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 8386.01,
+      "z": 10159.47
+    },
+    {
+      "name": "Dehqankalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 9969.07,
+      "z": 10524.51
+    },
+    {
+      "name": "Mal Kalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 9595.62,
+      "z": 8866.61
+    },
+    {
+      "name": "Bagh-e Mir",
+      "type": "Village",
+      "tier": "village",
+      "x": 4729.59,
+      "z": 5598.19
+    },
+    {
+      "name": "Tut Dara",
+      "type": "Village",
+      "tier": "village",
+      "x": 5484.26,
+      "z": 8065.95
+    },
+    {
+      "name": "Anar Juy",
+      "type": "Village",
+      "tier": "village",
+      "x": 5540.32,
+      "z": 9078.84
+    },
+    {
+      "name": "Karizak",
+      "type": "Village",
+      "tier": "village",
+      "x": 3531.38,
+      "z": 12814.98
+    },
+    {
+      "name": "Chashme Sabz",
+      "type": "Village",
+      "tier": "village",
+      "x": 6649.48,
+      "z": 12778.59
+    },
+    {
+      "name": "Gul Zar",
+      "type": "Village",
+      "tier": "village",
+      "x": 5060.55,
+      "z": 6494.76
+    },
+    {
+      "name": "Sabz Pashan",
+      "type": "Village",
+      "tier": "village",
+      "x": 4570.57,
+      "z": 11723.54
+    },
+    {
+      "name": "Kati Golzar",
+      "type": "Village",
+      "tier": "village",
+      "x": 6212.29,
+      "z": 11817.15
+    },
+    {
+      "name": "Tor Dara",
+      "type": "Village",
+      "tier": "village",
+      "x": 4164.96,
+      "z": 9323.66
+    },
+    {
+      "name": "Mian Deh",
+      "type": "Village",
+      "tier": "village",
+      "x": 7326.1,
+      "z": 4160.92
+    },
+    {
+      "name": "Sar-e Deh",
+      "type": "Village",
+      "tier": "village",
+      "x": 3005.01,
+      "z": 6277.07
+    },
+    {
+      "name": "Pay-e Kuh",
+      "type": "Village",
+      "tier": "village",
+      "x": 6311.76,
+      "z": 5731.82
+    },
+    {
+      "name": "Bala Kalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 4475.78,
+      "z": 7606.51
+    },
+    {
+      "name": "Payan Kalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 9327.9,
+      "z": 7527.3
+    },
+    {
+      "name": "Qala-e Kuhna",
+      "type": "Village",
+      "tier": "village",
+      "x": 4491.29,
+      "z": 12228.28
+    },
+    {
+      "name": "Pir Kalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 7668.57,
+      "z": 8668.7
+    },
+    {
+      "name": "Bazar-e Kohna",
+      "type": "Village",
+      "tier": "village",
+      "x": 7971.52,
+      "z": 8008.02
+    },
+    {
+      "name": "Darvazeh-e Gharb",
+      "type": "Village",
+      "tier": "village",
+      "x": 4914.04,
+      "z": 13586.27
+    },
+    {
+      "name": "Yak Chinar",
+      "type": "Village",
+      "tier": "village",
+      "x": 5825.4,
+      "z": 9690.32
+    },
+    {
+      "name": "Panj Asyab",
+      "type": "Village",
+      "tier": "village",
+      "x": 5829.49,
+      "z": 13558.98
+    },
+    {
+      "name": "Chahar Tut",
+      "type": "Village",
+      "tier": "village",
+      "x": 8078.32,
+      "z": 8769.7
+    },
+    {
+      "name": "Marz-e Lut",
+      "type": "Village",
+      "tier": "village",
+      "x": 13779.6,
+      "z": 12761.03
+    },
+    {
+      "name": "Pesh Dasht",
+      "type": "Village",
+      "tier": "village",
+      "x": 11350.53,
+      "z": 9476.03
+    },
+    {
+      "name": "Dahaneh-e Kavir",
+      "type": "Village",
+      "tier": "village",
+      "x": 11250.32,
+      "z": 2513.37
+    },
+    {
+      "name": "Kariz-e Marz",
+      "type": "Village",
+      "tier": "village",
+      "x": 10795.33,
+      "z": 8575.89
+    },
+    {
+      "name": "Manda Marz",
+      "type": "Village",
+      "tier": "village",
+      "x": 5368.19,
+      "z": 10614.85
+    },
+    {
+      "name": "Bad Asyab",
+      "type": "Village",
+      "tier": "village",
+      "x": 8575.36,
+      "z": 11396.82
+    },
+    {
+      "name": "Suvin Shahr",
+      "type": "Village",
+      "tier": "village",
+      "x": 5758.88,
+      "z": 12585.73
+    },
+    {
+      "name": "Mian Dara",
+      "type": "Village",
+      "tier": "village",
+      "x": 8870.21,
+      "z": 12492.53
+    },
+    {
+      "name": "Dara-e Nur",
+      "type": "Village",
+      "tier": "village",
+      "x": 10916.53,
+      "z": 13915.96
+    },
+    {
+      "name": "Gul Dara",
+      "type": "Village",
+      "tier": "village",
+      "x": 7029.98,
+      "z": 4404.3
+    },
+    {
+      "name": "Bagh-e Dara",
+      "type": "Village",
+      "tier": "village",
+      "x": 9449.88,
+      "z": 3243.41
+    },
+    {
+      "name": "Salar Abad",
+      "type": "Village",
+      "tier": "village",
+      "x": 7923.36,
+      "z": 9610.68
+    },
+    {
+      "name": "Tut Mian",
+      "type": "Village",
+      "tier": "village",
+      "x": 7915.42,
+      "z": 6770.73
+    },
+    {
+      "name": "Bar Kalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 7330.95,
+      "z": 13118.34
+    },
+    {
+      "name": "Dost Kalay",
+      "type": "Village",
+      "tier": "village",
+      "x": 6698.08,
+      "z": 11374.99
+    },
+    {
+      "name": "Shinkay Wadi",
+      "type": "Village",
+      "tier": "village",
+      "x": 7040.43,
+      "z": 12020.77
+    },
+    {
+      "name": "Zir Dara",
+      "type": "Local",
+      "tier": "local",
+      "x": 10153.81,
+      "z": 12727.64
+    },
+    {
+      "name": "Kotal-e Khushk",
+      "type": "Local",
+      "tier": "local",
+      "x": 4414.14,
+      "z": 14461.24
+    },
+    {
+      "name": "Qalat-e Bala",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 5460.34,
+      "z": 6111.6
+    },
+    {
+      "name": "Didban Tapa",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 8323.62,
+      "z": 7816.95
+    },
+    {
+      "name": "Ak Hisar",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 8795.94,
+      "z": 9934.64
+    },
+    {
+      "name": "Khwakay",
+      "type": "Local",
+      "tier": "local",
+      "x": 5167.68,
+      "z": 7407.6
+    },
+    {
+      "name": "Ghar-e Siyah",
+      "type": "Local",
+      "tier": "local",
+      "x": 3716.22,
+      "z": 7125.3
+    },
+    {
+      "name": "Gharibabad",
+      "type": "Local",
+      "tier": "local",
+      "x": 12194.5,
+      "z": 2160.1
+    },
+    {
+      "name": "Qalat-e Lut",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 14848.77,
+      "z": 7811.97
+    },
+    {
+      "name": "Didban Ghar",
+      "type": "Local",
+      "tier": "local",
+      "x": 3140.13,
+      "z": 5493.59
+    },
+    {
+      "name": "Chashme No",
+      "type": "Local",
+      "tier": "local",
+      "x": 6903.03,
+      "z": 3699.82
+    },
+    {
+      "name": "Sabz Juy",
+      "type": "Local",
+      "tier": "local",
+      "x": 9731.67,
+      "z": 11229.93
+    },
+    {
+      "name": "Se Rah",
+      "type": "Local",
+      "tier": "local",
+      "x": 6269.73,
+      "z": 8199.11
+    },
+    {
+      "name": "Dukan Kalay",
+      "type": "Local",
+      "tier": "local",
+      "x": 10149.73,
+      "z": 9263.35
+    },
+    {
+      "name": "Wachakalay",
+      "type": "Local",
+      "tier": "local",
+      "x": 11219.12,
+      "z": 11753.9
+    },
+    {
+      "name": "Wacha Wadi",
+      "type": "Local",
+      "tier": "local",
+      "x": 12399.15,
+      "z": 12679.63
+    },
+    {
+      "name": "Sarkay",
+      "type": "Local",
+      "tier": "local",
+      "x": 2878.56,
+      "z": 5971.52
+    },
+    {
+      "name": "Sard Sarhad",
+      "type": "Local",
+      "tier": "local",
+      "x": 2982.79,
+      "z": 15752.12
+    },
+    {
+      "name": "Sadd-e Marek",
+      "type": "Marine",
+      "tier": "local",
+      "x": 2912.85,
+      "z": 14767.45
+    },
+    {
+      "name": "Tak Tapa",
+      "type": "Hill",
+      "tier": "local",
+      "x": 9282.38,
+      "z": 10167.83
+    },
+    {
+      "name": "Spinkay Tapa",
+      "type": "Hill",
+      "tier": "local",
+      "x": 5511.92,
+      "z": 9664.17
+    },
+    {
+      "name": "Zanu Ghar",
+      "type": "Hill",
+      "tier": "local",
+      "x": 1296.16,
+      "z": 7096.02
+    },
+    {
+      "name": "Shana Kuh",
+      "type": "Hill",
+      "tier": "local",
+      "x": 5440.17,
+      "z": 2048.61
+    },
+    {
+      "name": "Sar-e Band",
+      "type": "Hill",
+      "tier": "local",
+      "x": 902.94,
+      "z": 597.12
+    },
+    {
+      "name": "Se Khah",
+      "type": "Hill",
+      "tier": "local",
+      "x": 5440.37,
+      "z": 2046.93
+    },
+    {
+      "name": "Kuh-e Shamal",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8719.45,
+      "z": 15159.8
+    },
+    {
+      "name": "Sabz Tapa",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8300.22,
+      "z": 6702.62
+    },
+    {
+      "name": "Loy Tapa",
+      "type": "Hill",
+      "tier": "local",
+      "x": 7016.51,
+      "z": 11796.2
+    },
+    {
+      "name": "Hamoon-e Sarman",
+      "type": "Marine",
+      "tier": "local",
+      "x": 14376.58,
+      "z": 1956.79
+    },
+    {
+      "name": "Dashtabad Airbase",
+      "type": "Village",
+      "tier": "village",
+      "x": 11974.27,
+      "z": 10680.83
+    },
+    {
+      "name": "Bala Hissar",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 4760.33,
+      "z": 12014.54
+    },
+    {
+      "name": "Nazar Gah",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 4786.21,
+      "z": 5370.19
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 7137.94,
+      "z": 5429.16
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 7862.78,
+      "z": 4883.04
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 8860.35,
+      "z": 5199.52
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 6177.44,
+      "z": 6011.03
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 5525.99,
+      "z": 6456.47
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 4526.64,
+      "z": 5262.24
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 2956.19,
+      "z": 4786.65
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 1399.95,
+      "z": 4479.41
+    },
+    {
+      "name": "Siyah Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 9566.58,
+      "z": 4747.82
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 10327.3,
+      "z": 4838.13
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 9776.68,
+      "z": 5925.15
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 9348.03,
+      "z": 7222.74
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 10196.03,
+      "z": 7610.58
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 10369.5,
+      "z": 8829.71
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 10626.26,
+      "z": 10126.65
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 10234.78,
+      "z": 11550.34
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 8908.5,
+      "z": 12349.65
+    },
+    {
+      "name": "Sefid-Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 7570.74,
+      "z": 12343.09
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 6387.06,
+      "z": 13123.2
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 5607.99,
+      "z": 13434.66
+    },
+    {
+      "name": "Sefid Darya",
+      "type": "Marine",
+      "tier": "local",
+      "x": 4362.42,
+      "z": 13614.05
+    },
+    {
+      "name": "Dahana",
+      "type": "Village",
+      "tier": "village",
+      "x": 10214.25,
+      "z": 11801.6
+    },
+    {
+      "name": "Ardis Vostok wreck",
+      "type": "Local",
+      "tier": "local",
+      "x": 13113.01,
+      "z": 2748.88
+    },
+    {
+      "name": "Nasdara",
+      "type": "Capital",
+      "tier": "major",
+      "x": 9631.94,
+      "z": 4075.33
+    },
+    {
+      "name": "Karkhana District",
+      "type": "City",
+      "tier": "minor",
+      "x": 9150.36,
+      "z": 4218.9
+    },
+    {
+      "name": "Terminal Nas",
+      "type": "City",
+      "tier": "minor",
+      "x": 10921.31,
+      "z": 3809.61
+    },
+    {
+      "name": "Ziarat District",
+      "type": "City",
+      "tier": "minor",
+      "x": 10132.91,
+      "z": 4163.22
+    },
+    {
+      "name": "Jui Bar District",
+      "type": "City",
+      "tier": "minor",
+      "x": 9189.78,
+      "z": 4711.57
+    },
+    {
+      "name": "Registan District",
+      "type": "City",
+      "tier": "minor",
+      "x": 10683.21,
+      "z": 4679.22
+    },
+    {
+      "name": "HELIOS SOLAR I",
+      "type": "Local",
+      "tier": "local",
+      "x": 9550.76,
+      "z": 7243.15
+    },
+    {
+      "name": "HELIOS SOLAR II",
+      "type": "Local",
+      "tier": "local",
+      "x": 10623.9,
+      "z": 7440.02
+    },
+    {
+      "name": "HELIOS SOLAR III",
+      "type": "Local",
+      "tier": "local",
+      "x": 10827.91,
+      "z": 7315.81
+    },
+    {
+      "name": "HELIOS SOLAR IV",
+      "type": "Local",
+      "tier": "local",
+      "x": 11330.8,
+      "z": 4187.69
+    },
+    {
+      "name": "Sarman-Naft refinery",
+      "type": "Village",
+      "tier": "village",
+      "x": 10766.7,
+      "z": 5926.87
+    },
+    {
+      "name": "Nasdar-Beton factory",
+      "type": "Village",
+      "tier": "village",
+      "x": 9706.17,
+      "z": 6563.27
+    },
+    {
+      "name": "Rig-e Siyah Terminal",
+      "type": "Local",
+      "tier": "local",
+      "x": 9917.22,
+      "z": 6082.78
+    },
+    {
+      "name": "Nasdar-01 well",
+      "type": "Local",
+      "tier": "local",
+      "x": 10041.15,
+      "z": 7259.66
+    },
+    {
+      "name": "Deep-Dasht 12 well",
+      "type": "Local",
+      "tier": "local",
+      "x": 11670.05,
+      "z": 7352.86
+    },
+    {
+      "name": "Damaged oil fields",
+      "type": "Local",
+      "tier": "local",
+      "x": 11895.34,
+      "z": 5833.58
+    },
+    {
+      "name": "Sarman-Naft filtration plant",
+      "type": "Local",
+      "tier": "local",
+      "x": 9084.22,
+      "z": 4480.13
+    },
+    {
+      "name": "Nasdar-Beton factory",
+      "type": "Local",
+      "tier": "local",
+      "x": 8941.43,
+      "z": 3969.45
+    },
+    {
+      "name": "Nasdar-Beton quarry",
+      "type": "Local",
+      "tier": "local",
+      "x": 6424.79,
+      "z": 7834.2
+    },
+    {
+      "name": "Marek Barq hydroelectric plant",
+      "type": "Local",
+      "tier": "local",
+      "x": 3663.32,
+      "z": 14218.7
+    },
+    {
+      "name": "Ma'bar Ardistan",
+      "type": "Local",
+      "tier": "local",
+      "x": 3307.07,
+      "z": 4540.62
+    },
+    {
+      "name": "COP Neptune",
+      "type": "Local",
+      "tier": "local",
+      "x": 12831.97,
+      "z": 6665.73
+    },
+    {
+      "name": "FOB Atlas",
+      "type": "Local",
+      "tier": "local",
+      "x": 8366.78,
+      "z": 5728.68
+    },
+    {
+      "name": "COP Razorback",
+      "type": "Local",
+      "tier": "local",
+      "x": 4727.4,
+      "z": 7372.2
+    },
+    {
+      "name": "COP Kestrel",
+      "type": "Local",
+      "tier": "local",
+      "x": 4278.28,
+      "z": 12981.95
+    },
+    {
+      "name": "COP Condor",
+      "type": "Local",
+      "tier": "local",
+      "x": 7746.51,
+      "z": 11848.14
+    },
+    {
+      "name": "Bad Asyab wind array",
+      "type": "Local",
+      "tier": "local",
+      "x": 8716.82,
+      "z": 10855.64
+    },
+    {
+      "name": "Zun Dara",
+      "type": "Local",
+      "tier": "local",
+      "x": 4823.97,
+      "z": 4713.8
+    },
+    {
+      "name": "Baza Zenit",
+      "type": "Local",
+      "tier": "local",
+      "x": 6312.8,
+      "z": 9966.56
+    },
+    {
+      "name": "NII-Mirnyy",
+      "type": "Local",
+      "tier": "local",
+      "x": 6127.32,
+      "z": 9267.93
+    },
+    {
+      "name": "Spets-Stvol 754",
+      "type": "Local",
+      "tier": "local",
+      "x": 6616.02,
+      "z": 10351.31
+    },
+    {
+      "name": "Proval-754",
+      "type": "Local",
+      "tier": "local",
+      "x": 7120.23,
+      "z": 10152.71
+    },
+    {
+      "name": "Zulfiqar missile base",
+      "type": "Village",
+      "tier": "village",
+      "x": 2696.28,
+      "z": 9692.65
+    },
+    {
+      "name": "Fateh Manzil",
+      "type": "Local",
+      "tier": "local",
+      "x": 7372.84,
+      "z": 7449.62
+    },
+    {
+      "name": "Mel Benazir",
+      "type": "Local",
+      "tier": "local",
+      "x": 6338.49,
+      "z": 12704.85
+    },
+    {
+      "name": "Bait al-Aman",
+      "type": "Local",
+      "tier": "local",
+      "x": 8586.89,
+      "z": 4783.44
+    },
+    {
+      "name": "Deh-e Ramiro",
+      "type": "Local",
+      "tier": "local",
+      "x": 8668.14,
+      "z": 3750.17
+    },
+    {
+      "name": "Nejcheh",
+      "type": "Local",
+      "tier": "local",
+      "x": 7072.99,
+      "z": 8150.53
+    },
+    {
+      "name": "Chuuya Kalay",
+      "type": "Local",
+      "tier": "local",
+      "x": 9527.39,
+      "z": 9784.37
+    },
+    {
+      "name": "Jakhzar",
+      "type": "Local",
+      "tier": "local",
+      "x": 14049.21,
+      "z": 13397.21
+    },
+    {
+      "name": "Mik Dakharti",
+      "type": "Ruin",
+      "tier": "local",
+      "x": 7444.14,
+      "z": 8935.44
+    },
+    {
+      "name": "M12 Bagh-e Mir",
+      "type": "Local",
+      "tier": "local",
+      "x": 5191.55,
+      "z": 5421.59
+    },
+    {
+      "name": "M12 No Abad",
+      "type": "Local",
+      "tier": "local",
+      "x": 6902.81,
+      "z": 5067.69
+    },
+    {
+      "name": "M12 Nasdara-West",
+      "type": "Local",
+      "tier": "local",
+      "x": 9149.11,
+      "z": 4110.83
+    },
+    {
+      "name": "M12 Nasdara-East",
+      "type": "Local",
+      "tier": "local",
+      "x": 10829.32,
+      "z": 3215.2
+    },
+    {
+      "name": "Fostkova Mehran Tunnel",
+      "type": "Local",
+      "tier": "local",
+      "x": 5425.02,
+      "z": 5606.21
+    },
+    {
+      "name": "Varzaneh",
+      "type": "Village",
+      "tier": "village",
+      "x": 13397.03,
+      "z": 12115.75
+    }
+  ]
+}

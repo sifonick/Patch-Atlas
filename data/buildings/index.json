@@ -16,13 +16,6 @@
       "file": "enoch_buildings.json"
     },
     {
-      "mapId": "nasdara",
-      "mapName": "Nasdara",
-      "worldSizeMetres": 16384,
-      "count": 10769,
-      "file": "nasdara_buildings.json"
-    },
-    {
       "mapId": "sakhal",
       "mapName": "Sakhal",
       "worldSizeMetres": 15360,
@@ -42,6 +35,13 @@
       "worldSizeMetres": 16384,
       "count": 7581,
       "file": "deerisle_buildings.json"
+    },
+    {
+      "mapId": "nasdara",
+      "mapName": "Nasdara",
+      "worldSizeMetres": 16384,
+      "count": 10759,
+      "file": "nasdara_buildings.json"
     }
   ]
 }
