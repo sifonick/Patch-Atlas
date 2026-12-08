@@ -47,6 +47,10 @@ except ImportError:
     sys.exit("This tool needs numpy and Pillow. Install them with:\n    py -3 -m pip install numpy pillow")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from road_joins import join_ends  # noqa: E402
+from road_pieces import build_piece_roads, extend_ends  # noqa: E402
+from road_tidy import tidy  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
 # --------------------------------------------------------------------------- rules
@@ -73,6 +77,22 @@ DEFAULT_RULES = {
     "areaMinWidth": 24,
     # Objects whose model path matches become road surface too (bridges, placed asphalt).
     "roadObjects": "/roads?/|bridge|asf\\d|asphalt|sidewalk|/runway|_road_|road_|highway|crossroad",
+    # Road piece models -> road class, first match wins. The game reports most road
+    # surfaces as plain asphalt, so the road pieces themselves say what kind of road
+    # it is (DayZ: asf1 main road, asf2/asf3/city paved, grav gravel, mud dirt track,
+    # path_* footpath). Pieces matching none keep the surface's class (or paved).
+    "roadObjectClasses": [
+        ["/asf1_|highway", "main"],
+        ["/asf\\d|/city|/kr_|asphalt|/runway|bridge", "paved"],
+        ["/grav", "gravel"],
+        ["/mud|dirt_road|/dirt", "dirt"],
+        ["/path_|trail", "path"]
+    ],
+    # Where roads come from: "pieces" = joined from the game's road pieces (exact),
+    # "surface" = traced from the ground surface, "auto" = pieces when the map has
+    # at least roadPiecesMinKm of them, else surface.
+    "roadSource": "auto",
+    "roadPiecesMinKm": 20,
     "roadObjectsExclude": "sign|barrier|guard|rail_?(?!way)|lamp|pole|cone|block|marker|bollard|kerb_stone|tunnel_entrance|fence|wall|light|bench|bus_?stop|post",
     # Buildings: model paths kept / dropped (known vanilla models use their known category first).
     "buildingInclude": "/structures[^/]*/|/buildings?/|/houses?/|land_",
@@ -618,6 +638,47 @@ def path_length(pts):
     return sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts[:-1], pts[1:]))
 
 
+def trace_segments(segs, size, spacing=1.0, width=5, tile=1024, margin=48):
+    """Draw line segments [((x, z), (x, z)), ...] (world metres) onto a raster
+    and trace the centreline: overlapping, wandering pieces become one line."""
+    n = math.ceil(size / spacing)
+    buckets = {}
+    for (ax, az), (bx, bz) in segs:
+        c0 = int((min(ax, bx) / spacing - margin) // tile)
+        c1 = int((max(ax, bx) / spacing + margin) // tile)
+        r0 = int(((size - max(az, bz)) / spacing - margin) // tile)
+        r1 = int(((size - min(az, bz)) / spacing + margin) // tile)
+        for tr in range(max(0, r0), r1 + 1):
+            for tc in range(max(0, c0), c1 + 1):
+                buckets.setdefault((tr, tc), []).append(((ax, az), (bx, bz)))
+    skel = set()
+    for (tr, tc), lst in buckets.items():
+        ty, tx = tr * tile, tc * tile
+        if ty >= n or tx >= n:
+            continue
+        y0, x0 = max(0, ty - margin), max(0, tx - margin)
+        y1, x1 = min(n, ty + tile + margin), min(n, tx + tile + margin)
+        img = Image.new("L", (x1 - x0, y1 - y0), 0)
+        d = ImageDraw.Draw(img)
+        for (ax, az), (bx, bz) in lst:
+            p = [(ax / spacing - x0, (size - az) / spacing - y0), (bx / spacing - x0, (size - bz) / spacing - y0)]
+            d.line(p, fill=1, width=width)
+            for x, y in p:
+                d.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=1)
+        sk = thin(np.asarray(img, dtype=np.uint8) > 0)
+        iy0, ix0 = ty - y0, tx - x0
+        rr, cc = np.nonzero(sk[iy0:iy0 + min(tile, n - ty), ix0:ix0 + min(tile, n - tx)])
+        skel.update(zip((rr + ty).tolist(), (cc + tx).tolist()))
+    out = []
+    for line, dangling in merge_segments(trace(skel)):
+        pts = [[(c + 0.5) * spacing, size - (r + 0.5) * spacing] for r, c in line]
+        L = path_length(pts)
+        if L < 2 or (dangling == 1 and L < 4) or (dangling == 2 and L < 6):
+            continue
+        out.append([[round(x, 2), round(z, 2)] for x, z in chaikin(rdp(pts, 0.8 * spacing), 2)])
+    return out
+
+
 # --------------------------------------------------------------------------- roads
 
 def build_roads(exp, rules, road_objs, buildings, report):
@@ -627,8 +688,8 @@ def build_roads(exp, rules, road_objs, buildings, report):
     n = math.ceil(size / spacing)
     nblk = math.ceil(size / (per * spacing))
 
-    # surface id -> class index: 0 none, 1 paved, 2 gravel, 3 dirt, 4 path
-    cls_names = ["none", "paved", "gravel", "dirt", "path"]
+    # surface id -> class index: 0 none, 1 paved, 2 gravel, 3 dirt, 4 path, 5 main road
+    cls_names = ["none", "paved", "gravel", "dirt", "path", "main"]
     lut = np.zeros(max(names) + 1 if names else 1, dtype=np.uint8)
     surf_report = {}
     for i, nm in names.items():
@@ -651,17 +712,31 @@ def build_roads(exp, rules, road_objs, buildings, report):
         sub = lut[np.minimum(arr, len(lut) - 1)]
         cls[r0:r0 + per, c0:c0 + per] = sub[:max(0, min(per, n - r0)), :max(0, min(per, n - c0))]
 
-    # Road objects (bridges, placed asphalt) drawn as paved.
+    # Road objects (road pieces, bridges, placed asphalt). A piece whose model says
+    # what kind of road it is (roadObjectClasses) sets that class, over the surface's;
+    # other pieces fill only where no surface was found, as paved.
     if road_objs:
+        obj_rules = [(re.compile(pat, re.I), cls_names.index(c)) for pat, c in rules.get("roadObjectClasses", [])
+                     if c in cls_names]
         img = Image.fromarray(np.zeros((n, n), np.uint8))
         draw = ImageDraw.Draw(img)
+        by_cls = {}
+        # wide classes first, so a footpath or track crossing a road does not cut it
+        order = {4: 0, 3: 1, 2: 2, 1: 3, 5: 4, 255: 5}
+        typed = []
         for o in road_objs:
             minx, miny, minz, maxx, maxy, maxz = o["bounds"]
             if (maxx - minx) < 1.2 or (maxz - minz) < 1.2 or (maxy - miny) > 25:
                 continue
-            draw.polygon([((x / spacing) - 0.5, ((size - z) / spacing) - 0.5) for x, z in footprint(o)], fill=1)
+            c = next((v for r, v in obj_rules if r.search(o["model"])), 255)
+            typed.append((order[c], c, o))
+            by_cls[cls_names[c] if c != 255 else "untyped"] = by_cls.get(cls_names[c] if c != 255 else "untyped", 0) + 1
+        for _, c, o in sorted(typed, key=lambda t: t[0]):
+            draw.polygon([((x / spacing) - 0.5, ((size - z) / spacing) - 0.5) for x, z in footprint(o)], fill=c)
         objmask = np.asarray(img, dtype=np.uint8)
-        cls = np.where((objmask > 0) & (cls == 0), 1, cls).astype(np.uint8)
+        cls = np.where((objmask > 0) & (objmask < 255), objmask,
+                       np.where((objmask == 255) & (cls == 0), 1, cls)).astype(np.uint8)
+        report.append("Road pieces by kind: " + ", ".join(f"{k} {v}" for k, v in sorted(by_cls.items())))
         del img, objmask
 
     # Building floors are not roads.
@@ -740,7 +815,39 @@ def build_roads(exp, rules, road_objs, buildings, report):
         else:
             roads.append(pts)
             road_cls.append(cls_names[main])
+    # Traced pieces end on different pixels of a junction, and the surface raster
+    # has short breaks (bridges, culverts, buildings): join those ends up.
+    joined, moved, bridged, carried = join_ends([roads, foot])
+    report.append(f"Road ends joined: {joined} at junctions, {moved} onto other lines, "
+                  f"{bridged} across short breaks, {carried} carried on to the line they point at.")
+    d1, s1, t1 = tidy(roads, road_cls)
+    d2, s2, t2 = tidy(foot)
+    report.append(f"Tidied: {d1 + d2} odd points, {s1 + s2} stubs and {t1 + t2} overhangs past junctions taken out.")
     report.append(f"Roads traced: {len(roads)} road paths ({sum(path_length(p) for p in roads)/1000:.1f} km), "
+                  f"{len(foot)} footpaths ({sum(path_length(p) for p in foot)/1000:.1f} km).")
+    return roads, road_cls, foot
+
+
+def build_roads_from_pieces(exp, rules, objs, report):
+    """Roads straight from the game's road pieces (road_pieces.py): exact lines and
+    road types. None when the map has too few pieces (then roads are traced from
+    the ground surface instead)."""
+    roads, road_cls, foot = build_piece_roads(objs, rules, report,
+                                              lambda segs: trace_segments(segs, exp.size))
+    km = sum(path_length(p) for p in roads) / 1000
+    if rules.get("roadSource", "auto") == "auto" and km < rules.get("roadPiecesMinKm", 20):
+        report.append(f"Road pieces give only {km:.1f} km of road: tracing roads from the ground surface instead.")
+        return None
+    # Pieces already meet end to end; only carry loose ends on to the line they
+    # point at (side streets stop at the edge of the road they meet), then take
+    # out spikes, overhangs past junctions and tiny stubs.
+    carried = extend_ends([roads, foot])
+    d1, s1, t1 = tidy(roads, road_cls)
+    d2, s2, t2 = tidy(foot)
+    km = sum(path_length(p) for p in roads) / 1000
+    report.append(f"Road ends carried on to the line they point at: {carried}. Tidied: {d1 + d2} odd points, "
+                  f"{s1 + s2} stubs and {t1 + t2} overhangs past junctions taken out.")
+    report.append(f"Roads from road pieces: {len(roads)} road paths ({km:.1f} km), "
                   f"{len(foot)} footpaths ({sum(path_length(p) for p in foot)/1000:.1f} km).")
     return roads, road_cls, foot
 
@@ -750,7 +857,7 @@ def roads_json(name, size, paths, style, classes=None):
          "geometry": "LineString", "paths": paths, "style": style}
     if classes is not None:
         d["pathClasses"] = classes
-        d["pathClassValues"] = {"paved": "asphalt/concrete", "gravel": "gravel", "dirt": "dirt track"}
+        d["pathClassValues"] = {"main": "main road", "paved": "asphalt/concrete", "gravel": "gravel", "dirt": "dirt track"}
     return d
 
 
@@ -1066,8 +1173,14 @@ def main():
 
     # roads
     roads, foot = [], []
-    if exp.has("surfaces.done.txt"):
-        roads, road_cls, foot = build_roads(exp, rules, road_objs, buildings, report)
+    piece_roads = None
+    if rules.get("roadSource", "auto") in ("auto", "pieces") and exp.has("objects.done.txt"):
+        piece_roads = build_roads_from_pieces(exp, rules, objs, report)
+    if piece_roads is not None or exp.has("surfaces.done.txt"):
+        if piece_roads is not None:
+            roads, road_cls, foot = piece_roads
+        else:
+            roads, road_cls, foot = build_roads(exp, rules, road_objs, buildings, report)
         write_json(os.path.join(out, "data", "roads", f"{map_id}_smooth.json"),
                    roads_json(map_name, exp.size, roads, rules["roadStyle"], road_cls))
         write_json(os.path.join(out, "data", "roads", f"{map_id}_footpaths_smooth.json"),
