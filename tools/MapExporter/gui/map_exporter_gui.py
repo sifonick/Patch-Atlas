@@ -218,6 +218,9 @@ class Progress:
         (re.compile(r"Road pieces|Roads from road pieces"), 4, 0.45),
         (re.compile(r"Tiles: preparing topo base"), 4, 0.55),
         (re.compile(r"Tiles: zoom (\d+) done"), 4, "zoom"),
+        (re.compile(r"Satellite: looking"), 4, 0.80),
+        (re.compile(r"Satellite: row (\d+)/(\d+)"), 4, "sat"),
+        (re.compile(r"Satellite: zoom (\d+) done"), 4, 0.95),
         (re.compile(r"Pack: .+\.zip"), 4, 0.98),
         (re.compile(r"^\s*(\[[\d:]+\]\s*)?Done\.\s*$"), 4, 1.0),
     ]
@@ -242,7 +245,9 @@ class Progress:
             elif how == "roads":
                 f = 0.2 + 0.25 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how == "zoom":
-                f = 0.55 + 0.4 * (int(m.group(1)) + 1) / 7.0
+                f = 0.55 + 0.25 * (int(m.group(1)) + 1) / 7.0
+            elif how == "sat":
+                f = 0.80 + 0.14 * int(m.group(1)) / max(1, int(m.group(2)))
             elif how is None:
                 f = 0.0 if stage != self.stage else self.frac
             else:
