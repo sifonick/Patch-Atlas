@@ -452,6 +452,11 @@ class App:
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
                        highlightthickness=0, bd=0).pack(anchor="w")
         self.label(b, "Base map plus the satellite image from the map mod. Adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
+        self.sat_sharpen = tk.BooleanVar()
+        tk.Checkbutton(b, text="Sharpen the satellite image", variable=self.sat_sharpen, font=self.FS(10), bg=SURFACE,
+                       fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
+                       highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
+        self.label(b, "Crisper roads and edges. It can't add detail the map doesn't have.", 9, MUTED).pack(anchor="w", padx=(48, 0))
         row = tk.Frame(b, bg=SURFACE)
         row.pack(fill="x", pady=(10, 0))
         self.label(row, "Save to", semi=True).pack(side="left", padx=(0, 12))
@@ -547,6 +552,7 @@ class App:
         self.world.set(c.get("world", ""))
         self.map_name.set(c.get("map_name", ""))
         self.tiles.set(bool(c.get("tiles", True)))
+        self.sat_sharpen.set(bool(c.get("sat_sharpen", False)))
         self.out.set(c.get("out") or str(TOOL / "Exports"))
         self.height_spacing.set(str(c.get("height_spacing", 4)))
         self.port.set(str(c.get("port", 2462)))
@@ -557,7 +563,7 @@ class App:
 
     def remember(self):
         self.cfg.update(server=self.server.get().strip(), world=self.world.get().strip(), map_name=self.map_name.get().strip(),
-                        tiles=self.tiles.get(), out=self.out.get().strip(), mods=self.mods,
+                        tiles=self.tiles.get(), sat_sharpen=self.sat_sharpen.get(), out=self.out.get().strip(), mods=self.mods,
                         height_spacing=self.height_spacing.get(), port=self.port.get().strip(),
                         auto_world=self.auto_world, auto_name=self.auto_name)
         save_settings(self.cfg)
@@ -759,6 +765,8 @@ class App:
             args += ["-MapName", self.map_name.get().strip()]
         if self.tiles.get():
             args.append("-Tiles")
+            if self.sat_sharpen.get():
+                args.append("-SatSharpen")
         test = os.environ.get("PA_EXPORTER_TEST_CMD")
         if test:
             return json.loads(test) + args

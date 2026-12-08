@@ -1093,6 +1093,8 @@ def main():
                     help="with --tiles: mod folders (or .pbo files) holding the map, separated by ';', to take its "
                          "satellite image from (default: the folders listed in <export>/mods.txt)")
     ap.add_argument("--no-sat", action="store_true", help="with --tiles: skip the satellite layer")
+    ap.add_argument("--sat-quality", type=int, default=90, help="JPEG quality of the satellite tiles, 1-95 (default 90)")
+    ap.add_argument("--sat-sharpen", action="store_true", help="lightly sharpen the satellite image (crisper edges)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
     ap.add_argument("--no-zip", action="store_true", help="skip the zip")
     ap.add_argument("--install", metavar="REPO", help="also copy the pack into a DayZ-Mod-Teamhub checkout and update its indexes")
@@ -1239,7 +1241,8 @@ def main():
                 report.append("Satellite: no map folders given (--sat-from or mods.txt), so the pack has no sat layer.")
             else:
                 try:
-                    n_sat = build_sat_tiles(sat_src, exp.world, exp.size, root, a.max_zoom, report)
+                    n_sat = build_sat_tiles(sat_src, exp.world, exp.size, root, a.max_zoom, report,
+                                            max(1, min(95, a.sat_quality)), a.sat_sharpen)
                 except Exception as e:  # imagery is a bonus: never lose the rest of the pack over it
                     shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
                     report.append(f"Satellite: failed ({type(e).__name__}: {e}); the pack has no sat layer.")
