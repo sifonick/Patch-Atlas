@@ -161,6 +161,9 @@ try {
     }
     if (Test-Path $final) { Remove-Item -LiteralPath $final -Recurse -Force }
     Copy-Item -LiteralPath $exportDir -Destination $final -Recurse
+    # where the map's PBOs are, so the pack builder can take the satellite image from them
+    $satFrom = if ($modList.Count) { $modList } else { @(Join-Path $server 'addons') }
+    [IO.File]::WriteAllLines((Join-Path $final 'mods.txt'), [string[]]$satFrom)
     Write-Host "Raw export ready: $final"
 } finally { $lock.Dispose() }
 

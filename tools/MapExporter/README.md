@@ -41,6 +41,7 @@ Double-click **`Open Map Exporter.bat`**. It opens the Patch Atlas Map Exporter 
    official map, leave the list empty and pick `chernarusplus`, `enoch` or `sakhal`.
    **Add folder…** takes any other mod folder.
 3. **Options**: tick *Include map imagery (tiles)* for custom maps, and choose where to save.
+   With it ticked the pack also gets the map's own **satellite image**, taken from the map's files (see below).
 4. Press **Start export**. The window shows each pass, a progress bar and the log. When it's
    done, **Show pack in folder** points at `PatchAtlas-<world>-pack.zip`, ready to upload on the
    website (Settings > General > Install a map pack).
@@ -84,7 +85,7 @@ Settings are remembered in `%APPDATA%\PatchAtlas\MapExporter`.
    | `-ServerFolder` | auto | folder containing `DayZServer_x64.exe` |
    | `-OutputFolder` | `Exports` | where results go |
    | `-NoBuild` | | export only, skip the pack builder |
-   | `-Tiles` | | also build the raster tiles (`--tiles` works too); without it the pack has no base map |
+   | `-Tiles` | | also build the raster tiles, including the map's satellite image (`--tiles` works too); without it the pack has no base map |
 
    The console shows progress. A 16 km map takes a few hours, mostly the surface pass.
    It is safe to stop: run it again and it continues from the last finished pass
@@ -98,6 +99,31 @@ To rebuild a pack (for example with different rules, or with raster tiles):
 ```bat
 Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle"
 ```
+
+For an export made before satellite support (no `mods.txt` in the export folder), say where the
+map's mod folders are:
+
+```bat
+Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle" --sat-from "D:\SteamLibrary\steamapps\workshop\content\221100\<map id>"
+```
+
+## Satellite image
+
+Every DayZ terrain carries its own satellite image: the map maker's satellite texture is cut into
+overlapping squares (`<world>\data\layers\s_XXX_YYY_lco.paa`), and each square's terrain material
+(`p_XXX-YYY_lNN.rvmat`) says exactly where it lies on the ground. With `--tiles`, `sat_tiles.py`
+finds those files inside the map's PBOs, decodes them (PBO, binarized config, PAA, LZO and DXT are
+all read in plain Python, nothing else to install), cuts away the overlaps and writes
+`maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg` in the same layout as the official maps.
+
+* `Export-Map.ps1` writes the mod folders it loaded to `mods.txt` in the export folder, and the pack
+  builder looks there. `--sat-from "<folder>;<folder>"` overrides it, `--no-sat` skips it.
+* When the squares' materials can't be read, the layout is worked out from the squares themselves
+  (they are assumed to cover the map edge to edge, and the overlap is measured by matching edges).
+* Maps whose PBOs are protected (encrypted) can't be read; the report says so and the pack simply
+  has no sat layer, as before. The website then shows the topo base instead.
+* To check a map's imagery on its own: `py -3 sat_tiles.py "<mod folder>" --world deerisle --size 16384 --preview sat.jpg`.
+* A satellite layer adds roughly 60 to 120 MB to a 16 km map's pack.
 
 ## What's in a pack
 
@@ -114,7 +140,7 @@ Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle"
 | `maps/<id>/elevation/terrain/{z}/{x}/{y}.png` | Terrarium height tiles, same as the existing `elevation` folders |
 | `maps/<id>/elevation/hillshade/...`, `tile-settings.json` | hillshade overlay and its settings |
 | `maps/<id>/elevation/<id>_height16.png` | full-resolution 16-bit heightmap (range in `tile-settings.json`) |
-| with `--tiles`: `maps/atlas/tiles/<id>/{topo,roads,buildings}/...` | 256 px XYZ tiles z0-6: a relief and land-cover base map (custom maps have no satellite layer), plus road and building overlays |
+| with `--tiles`: `maps/atlas/tiles/<id>/{topo,sat,roads,buildings}/...` | 256 px XYZ tiles z0-6: a relief and land-cover base map, the map's own satellite image (`sat`) when its PBOs can be read, plus road and building overlays |
 | with `--tiles`: `maps/atlas/tile-manifest-<id>.json` | the tile-manifest entry for those layers |
 
 Coordinates match the rest of the repo: DayZ metres, X east, Z north, origin south-west;
