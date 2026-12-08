@@ -26,6 +26,7 @@ param(
     [switch]$NoBuild,
     [switch]$Tiles,
     [switch]$SatSharpen,
+    [switch]$SatUpscale,
     # anything else on the command line, such as the pack builder's --tiles spelling
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
@@ -42,6 +43,7 @@ foreach ($a in @($Rest)) {
     switch -Regex ($a) {
         '^(--?|/)tiles$'    { $Tiles = $true; continue }
         '^(--?|/)sat-?sharpen$' { $SatSharpen = $true; continue }
+        '^(--?|/)sat-?upscale$' { $SatUpscale = $true; continue }
         '^(--?|/)no-?build$' { $NoBuild = $true; continue }
         default             { $unknown += $a }
     }
@@ -49,7 +51,7 @@ foreach ($a in @($Rest)) {
 if ($unknown.Count) {
     Write-Warning ("Not recognised, so ignored: " + ($unknown -join ' '))
     Write-Host 'Options: -World <name> -Mods "<@A;@B>" -ServerFolder <dir> -OutputFolder <dir> -MapId <id> -MapName "<name>"'
-    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -SatSharpen -NoBuild'
+    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -SatSharpen -SatUpscale -NoBuild'
     $answer = Read-Host 'Press Enter to carry on without them, or type N to stop'
     if ($answer -match '^\s*n') { exit 1 }
 }
@@ -180,4 +182,5 @@ if ($MapId) { $buildArgs += @('--map-id', $MapId) }
 if ($MapName) { $buildArgs += @('--map-name', $MapName) }
 if ($Tiles) { $buildArgs += '--tiles'; Write-Host 'Building the pack with raster tiles (--tiles): this takes longer.' }
 if ($Tiles -and $SatSharpen) { $buildArgs += '--sat-sharpen' }
+if ($Tiles -and $SatUpscale) { $buildArgs += '--sat-upscale'; Write-Host 'AI upscaling the satellite image (--sat-upscale): needs a Vulkan GPU, adds 10-40 minutes.' }
 & $python.Source @buildArgs
