@@ -19,6 +19,8 @@ What goes where (<id> = the pack's mapId, <key> = --key):
     data/roads/<id>_smooth.json             -> data/roads/<key>_smooth.json
     data/roads/<id>_footpaths_smooth.json   -> data/roads/<key>_footpaths_smooth.json
     data/roads/edits/<id>.json              -> merged into data/roads/edits/<key>.json
+    data/roads/<id>_bridges.json            -> data/roads/<key>_bridges.json (made from the
+                                               objects dump when an older pack has none)
     data/trees/<id>_trees.json, _bushes     -> data/trees/<key>_trees.json, <key>_bushes.json
     data/trees/<id>/...                     -> data/trees/<key>/...
     data/labels/<id>_labels.json            -> data/labels/<key>_labels.json
@@ -54,6 +56,10 @@ try:
     import road_edits
 except ImportError:  # pragma: no cover - the workflow checks it out
     road_edits = None
+try:
+    import bridges
+except ImportError:  # pragma: no cover - the workflow checks it out
+    bridges = None
 
 SCHEMA = "PatchAtlasMapPack/1"
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -379,7 +385,8 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
     if not dry_run:
         for _, dst, _ in plan:
             if dst in (f"data/buildings/{bid}_buildings.json", f"data/labels/{key}_labels.json",
-                       f"data/roads/{key}_smooth.json", f"data/roads/{key}_footpaths_smooth.json"):
+                       f"data/roads/{key}_smooth.json", f"data/roads/{key}_footpaths_smooth.json",
+                       f"data/roads/{key}_bridges.json"):
                 relabel_data_file(os.path.join(repo, *dst.split("/")), key, map_name, pid)
         edits_path = os.path.join(repo, "data", "roads", "edits", f"{key}.json")
         if has_roads and os.path.exists(edits_path):
@@ -389,6 +396,24 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 road_edits.apply_to_files(road_edits.load(edits_path, key),
                                           os.path.join(repo, "data", "roads", f"{key}_smooth.json"),
                                           os.path.join(repo, "data", "roads", f"{key}_footpaths_smooth.json"), log)
+        # bridges: packs from before bridges.py carry none, so make them from the objects dump
+        dsts = {d for _, d, _ in plan}
+        obj_dump = os.path.join(repo, "data", "objects", f"{key}_objects.json.gz")
+        if (f"data/roads/{key}_bridges.json" not in dsts and f"data/objects/{key}_objects.json.gz" in dsts
+                and bridges is not None and os.path.exists(obj_dump)):
+            try:
+                objs, _ = bridges.objects_from_dump(obj_dump)
+                paths = None
+                rp = os.path.join(repo, "data", "roads", f"{key}_smooth.json")
+                if os.path.exists(rp):
+                    with open(rp, encoding="utf-8") as f:
+                        paths = json.load(f).get("paths")
+                doc, n = bridges.build_bridges(objs, paths, key, size)
+                with open(os.path.join(repo, "data", "roads", f"{key}_bridges.json"), "w", encoding="utf-8") as f:
+                    json.dump(doc, f, separators=(",", ":"))
+                log(f"Bridges: {n} bridge pieces -> {len(doc['bridges'])} bridges")
+            except Exception as e:  # never fail an install over bridges
+                log(f"WARNING: couldn't make the bridges file: {e}")
         if has_bld and idx is not None:
             keep = []
             for m in idx.get("maps", []):

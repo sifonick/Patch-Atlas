@@ -118,6 +118,7 @@
     <div class="row"><label>Fade</label><input type="range" id="lineA" min="0" max="85" value="0" title="Make road lines see-through to check them against the map"></div>
     <label class="check"><input type="checkbox" id="showRoads" checked> Roads</label>
     <label class="check"><input type="checkbox" id="showFoot" checked> Footpaths</label>
+    <label class="check"><input type="checkbox" id="showBridges" checked> Bridges (from the map's objects)</label>
     <label class="check"><input type="checkbox" id="showGaps"> Show gaps (loose road ends)</label>
     <div class="row" id="gapRow" style="display:none">
       <button id="prevGap">◀ Prev</button><button id="nextGap">Next gap ▶ <kbd>N</kbd></button>
@@ -240,6 +241,7 @@ const NAMES = { main: "Main road", paved: "Paved", gravel: "Gravel", dirt: "Dirt
 let HIT = 8, SNAP = 12;
 
 let maps = [], M = null;          // map list, current map
+let bridgesL = [];                // bridges from the map's objects, drawn for reference
 let paths = [];                   // {id, cls ('foot' = footpath layer), pts, orig, box, dirty}
 let nextId = 1;
 let undo = [], redo = [];
@@ -339,12 +341,14 @@ const online = {
     const roads = await getJson(`data/roads/${id}_smooth.json`);
     if (!roads) throw new Error("No roads for " + id);
     const foot = await getJson(`data/roads/${id}_footpaths_smooth.json`).catch(() => null);
+    const br = await getJson(`data/roads/${id}_bridges.json`).catch(() => null);
     const edits = await getJson(`data/roads/edits/${id}.json`).catch(() => null);
     let pending = 0;
     try { pending = ((await gh("contents/data/roads/edits/pending?ref=main", { missingOk: true })) || []).filter(f => f.name.startsWith(id + "-")).length; } catch (e) {}
     const n = e => e ? ["roads", "footpaths"].reduce((a, l) => a + ((e[l] || {}).remove || []).length + ((e[l] || {}).add || []).length, 0) : 0;
     return { id, name: roads.map || id, size: roads.worldSizeMetres, mode: "online", pending,
       roads: { paths: roads.paths || [], classes: roads.pathClasses || [] }, footpaths: { paths: (foot && foot.paths) || [] },
+      bridges: (br && br.bridges) || [],
       layers: await onlineLayers(id), edits: n(edits), editsFile: `data/roads/edits/${id}.json on GitHub` };
   },
   async save(id, d) {
@@ -396,6 +400,7 @@ async function loadMap(id, fit, force) {
   paths = []; undo = []; redo = []; sel = null; draft = null; joinFrom = null; tiles.clear();
   d.roads.paths.forEach((pts, i) => { if (pts.length >= 2) paths.push(mk(pts, d.roads.classes[i] || "paved", true)); });
   d.footpaths.paths.forEach(pts => { if (pts.length >= 2) paths.push(mk(pts, "foot", true)); });
+  bridgesL = (d.bridges || []).filter(b => b.points && b.points.length >= 2).map(b => ({ pts: b.points, w: b.width || 6, k: b.kind || "road", box: bbox(b.points) }));
   const was = $("bgSel").value;
   $("bgSel").innerHTML = (d.layers || []).map(l => `<option value="${l.id}">${l.label}</option>`).join("") + `<option value="none">None</option>`;
   $("bgSel").value = d.layers.some(l => l.id === was) ? was : (d.layers[0] ? d.layers[0].id : "none");
@@ -787,6 +792,7 @@ function draw() {
   ctx.globalAlpha = 1 - (+$("lineA").value / 100);
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   const dragging = drag && drag.kind === "point" ? drag.path : null;
+  if ($("showBridges").checked) drawBridges(vx0, vz0, vx1, vz1, zoomW);
   // casing
   ctx.strokeStyle = "rgba(20,18,14,0.85)";
   for (const cls of ["dirt", "gravel", "paved", "main"]) {
@@ -869,6 +875,32 @@ function drawLoupe() {
   ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1; ctx.beginPath();
   ctx.moveTo(cx - 10, cy); ctx.lineTo(cx - 3, cy); ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + 10, cy);
   ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy - 3); ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + 10); ctx.stroke();
+}
+// bridges: the map sign (pale deck, dark edges, splayed end ticks), under the roads
+function drawBridges(vx0, vz0, vx1, vz1, zoomW) {
+  const deck = { road: "#e4ded0", rail: "#a3a199", foot: "#d6c49c" }, dark = "#1c1a16";
+  const rw = (WIDTH.main + 2) * zoomW;
+  ctx.save(); ctx.globalAlpha = 1;
+  for (const b of bridgesL) {
+    if (b.box[2] < vx0 || b.box[0] > vx1 || b.box[3] < vz0 || b.box[1] > vz1) continue;
+    const s = b.pts.map(([x, z]) => toS(x, z)), n = s.length;
+    if (Math.hypot(s[n - 1][0] - s[0][0], s[n - 1][1] - s[0][1]) < 5) continue;
+    const lw = Math.max(1, Math.min(2.2, rw * 0.28)), Wd = Math.max(rw + 2 * lw + 3, Math.min(b.w, 40) * view.s + 2 * lw);
+    ctx.beginPath(); s.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.lineCap = "butt"; ctx.lineJoin = "round";
+    ctx.strokeStyle = dark; ctx.lineWidth = Wd; ctx.stroke();
+    ctx.strokeStyle = deck[b.k] || deck.road; ctx.lineWidth = Wd - 2 * lw; ctx.stroke();
+    if (b.k === "rail") { ctx.strokeStyle = dark; ctx.lineWidth = Math.max(0.8, lw * 0.7); ctx.setLineDash([Math.max(3, Wd * 0.5), Math.max(2, Wd * 0.3)]); ctx.stroke(); ctx.setLineDash([]); }
+    const tk = Math.max(3, Wd * 0.45); ctx.strokeStyle = dark; ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.beginPath();
+    for (const [e, p] of [[0, 1], [n - 1, n - 2]]) {
+      let ux = s[e][0] - s[p][0], uy = s[e][1] - s[p][1]; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
+      const nx = -uy, ny = ux, h = Wd / 2 - lw / 2;
+      for (const sd of [1, -1]) { const sx = s[e][0] + nx * h * sd, sy = s[e][1] + ny * h * sd;
+        ctx.moveTo(sx, sy); ctx.lineTo(sx + (ux + nx * sd) * tk * 0.7071, sy + (uy + ny * sd) * tk * 0.7071); }
+    }
+    ctx.stroke();
+  }
+  ctx.restore(); ctx.lineCap = "round"; ctx.lineJoin = "round";
 }
 function loop() { if (needDraw) draw(); requestAnimationFrame(loop); }
 
@@ -1089,6 +1121,7 @@ window.addEventListener("keydown", e => {
 document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
 $("mapSel").onchange = () => loadMap($("mapSel").value, true);
 $("bgSel").onchange = bgChanged; $("dim").oninput = $("lineW").oninput = $("lineA").oninput = redraw;
+$("showBridges").onchange = redraw;
 $("showRoads").onchange = $("showFoot").onchange = () => { if (sel && !showFor(sel)) sel = null; updateUI(); redraw(); };
 $("showGaps").onchange = () => { if ($("showGaps").checked) findGaps(); else { gapIdx = -1; $("gapInfo").textContent = ""; } updateUI(); redraw(); };
 $("nextGap").onclick = () => gotoGap(1); $("prevGap").onclick = () => gotoGap(-1);
