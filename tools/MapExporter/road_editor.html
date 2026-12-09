@@ -237,7 +237,13 @@ const token = () => localStorage.getItem("pa_road_token") || "";
 async function gh(path, opt = {}) {
   const h = { Accept: opt.raw ? "application/vnd.github.raw" : "application/vnd.github+json", ...(opt.headers || {}) };
   if (token()) h.Authorization = "Bearer " + token();
-  const r = await fetch(GH + path, { method: opt.method || "GET", headers: h, body: opt.body, cache: "no-store" });
+  // No cache option here: some browsers (Safari) turn it into Cache-Control / Pragma headers,
+  // which GitHub's CORS rules refuse ("Failed to fetch"). A changing query string keeps reads fresh.
+  const method = opt.method || "GET";
+  const url = GH + path + (method === "GET" ? (path.includes("?") ? "&" : "?") + "_=" + Date.now() : "");
+  let r;
+  try { r = await fetch(url, { method, headers: h, body: opt.body }); }
+  catch (e) { throw new Error("couldn't reach GitHub (" + e.message + "). Check the connection and try again."); }
   if (r.status === 404 && opt.missingOk) return null;
   if (!r.ok) {
     let m = ""; try { m = (await r.json()).message; } catch (e) {}
@@ -249,7 +255,7 @@ async function gh(path, opt = {}) {
 }
 async function getJson(path) {   // a repo file, fresh with a token, else from GitHub's cache (up to 5 minutes old)
   if (token()) return JSON.parse(await gh("contents/" + path + "?ref=main", { raw: true }));
-  const r = await fetch(RAW + path, { cache: "no-store" });
+  const r = await fetch(RAW + path + "?_=" + Math.floor(Date.now() / 60000));
   if (!r.ok) { if (r.status === 404) return null; throw new Error(`${path}: ${r.status}`); }
   return r.json();
 }
@@ -951,7 +957,7 @@ $("mGap").onclick = () => { if (!$("showGaps").checked) { $("showGaps").checked 
 $("tokenSave").onclick = async () => {
   const v = $("tokenIn").value.trim(); if (!v) return;
   localStorage.setItem("pa_road_token", v); $("tokenIn").value = "";
-  try { await gh(""); $("tokenState").textContent = "Token saved on this device and accepted by GitHub."; }
+  try { await gh("contents/data/roads/edits?ref=main", { missingOk: true }); $("tokenState").textContent = "Token saved on this device and accepted by GitHub."; }
   catch (e) { $("tokenState").textContent = "Saved, but GitHub said: " + e.message; }
   updateUI();
 };
