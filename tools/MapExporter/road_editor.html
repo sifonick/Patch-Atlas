@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Patch Atlas Road Editor</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="/favicon.png">
 <style>
   :root {
@@ -13,8 +13,8 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
-    font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
-  #app { display: grid; grid-template-columns: 290px 1fr; height: 100%; }
+    font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+  #app { display: grid; grid-template-columns: 290px 1fr; height: 100%; height: 100dvh; }
   aside { background: var(--nav); border-right: 1px solid var(--line); overflow-y: auto; padding: 12px 14px 20px; }
   h1 { font-size: 17px; letter-spacing: .5px; margin: 0 0 2px; }
   h1 b { color: var(--amber); }
@@ -45,19 +45,50 @@
   .keys div { padding: 1px 0; border-bottom: 1px dotted #262b31; }
   main { position: relative; overflow: hidden; }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; }
-  #mbar { display: none; }
-  @media (max-width: 820px) {
+  #mwrap, .touchonly, #asideClose { display: none; }
+  #toast { display: none; }
+  @media (max-width: 820px), (pointer: coarse) and (max-height: 540px) {
     #app { grid-template-columns: 1fr; }
-    aside { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: min(330px, 88vw);
-      transform: translateX(-105%); transition: transform .2s; box-shadow: 4px 0 18px rgba(0,0,0,.5); }
+    aside { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: min(340px, 90vw);
+      transform: translateX(-105%); transition: transform .2s; box-shadow: 4px 0 18px rgba(0,0,0,.5);
+      padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
     aside.open { transform: none; }
-    #mbar { display: flex; position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; gap: 4px; padding: 6px;
-      background: rgba(19,22,26,.94); border-top: 1px solid var(--line); overflow-x: auto; }
-    #mbar button { flex: 1 0 auto; padding: 10px 8px; font-size: 13px; }
-    #hud { bottom: 62px; font-size: 11px; }
-    #toolhint { top: 6px; max-width: 92vw; font-size: 12px; }
-    button, select { min-height: 36px; }
+    #asideClose { display: block; position: sticky; top: 0; float: right; z-index: 2; width: 44px; height: 44px;
+      font-size: 18px; padding: 0; margin: -6px -8px 0 6px; }
+    #mwrap { display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+      background: rgba(19,22,26,.95); border-top: 1px solid var(--line);
+      padding: 0 6px env(safe-area-inset-bottom); }
+    #mctx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0 0; }
+    #mctx:empty { display: none; }
+    #mctx .lbl { color: var(--muted); font-size: 12px; padding: 0 2px; flex: 1 1 100%; }
+    #mctx button { flex: 1 1 0; min-width: 0; min-height: 44px; font-size: 14px; padding: 0 6px; white-space: nowrap; }
+    #mctx .seg { display: flex; flex: 5 1 0; gap: 0; }
+    #mctx .wide2 { flex: 2 1 0; }
+    #mctx .seg button { border-radius: 0; }
+    #mctx .seg button:first-child { border-radius: 6px 0 0 6px; } #mctx .seg button:last-child { border-radius: 0 6px 6px 0; }
+    #mctx .chips { display: flex; flex: 1 1 100%; gap: 4px; }
+    #mctx .chips button { min-height: 40px; font-size: 12.5px; box-shadow: inset 0 -4px 0 var(--chip); }
+    #mctx .chips button.on { background: #2e343b; color: #fff; font-weight: 600; border: 2px solid var(--chip); }
+    #mbar { display: flex; gap: 4px; padding: 6px 0; }
+    #mbar button { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 0 2px; font-size: 13px; line-height: 1.1; }
+    #mbar button .ic { display: block; font-size: 18px; line-height: 1.1; }
+    #mbar .narrow { flex: 0 0 46px; }
+    #mbar #mSave { flex: 1.3 1 0; }
+    #hud { display: none; }
+    #toolhint { top: calc(8px + env(safe-area-inset-top)); max-width: 92vw; font-size: 13px; text-align: center; }
+    #toast { display: block; position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--barH, 120px);
+      margin-bottom: 10px; max-width: 92vw; background: rgba(15,17,20,.94); border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px 14px; font-size: 13px; color: var(--ink); white-space: pre-wrap; pointer-events: none;
+      opacity: 0; transition: opacity .25s; z-index: 11; }
+    #toast.show { opacity: 1; } #toast.bad { border-color: var(--bad); color: #f4b3a8; } #toast.good { border-color: var(--good); }
+    button, select { min-height: 40px; touch-action: manipulation; }
+    input[type=range] { height: 32px; }
+    .check { min-height: 34px; } .check input { width: 20px; height: 20px; }
+    aside .row button, aside .tools button { min-height: 44px; }
   }
+  body.touch kbd, body.touch .desk { display: none !important; }
+  body.touch .touchonly { display: block; }
+  .tk { float: right; color: var(--muted); font-size: 11.5px; }
   #hud { position: absolute; left: 10px; bottom: 8px; background: rgba(15,17,20,.8); padding: 4px 8px;
     border-radius: 4px; color: var(--soft); font: 12px Consolas, monospace; pointer-events: none; }
   #toolhint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(15,17,20,.85);
@@ -71,6 +102,7 @@
 <body>
 <div id="app">
   <aside>
+    <button id="asideClose" title="Close">✕</button>
     <h1>PATCH ATLAS <b>ROAD EDITOR</b></h1>
     <div class="sub" id="folder"></div>
 
@@ -142,8 +174,18 @@
       <div class="hint" style="opacity:.6">Editor build: <span id="build">BUILD_STAMP</span></div>
     </div>
 
-    <h2>Keys</h2>
-    <div class="keys">
+    <h2 class="touchonly">Touch</h2>
+    <div class="keys touchonly">
+      <div>Pan <span class="tk">drag the map</span></div>
+      <div>Zoom <span class="tk">pinch</span></div>
+      <div>Select a road <span class="tk">tap it</span></div>
+      <div>Bend a road <span class="tk">drag a point (Move)</span></div>
+      <div>Add / remove points <span class="tk">Add / Remove, then tap</span></div>
+      <div>Add a point (quick) <span class="tk">double-tap the road</span></div>
+      <div>Finish a new road <span class="tk">Finish or double-tap</span></div>
+    </div>
+    <h2 class="desk">Keys</h2>
+    <div class="keys desk">
       <div>Pan <kbd>drag empty map / right-drag</kbd></div>
       <div>Zoom <kbd>wheel</kbd></div>
       <div>Move a point <kbd>drag it (selected road)</kbd></div>
@@ -172,17 +214,19 @@
     <div id="toolhint"></div>
     <div id="hud"></div>
     <div id="loading">Loading…</div>
-    <div id="mbar">
-      <button id="mMenu">☰</button>
-      <button data-tool="select" class="on">Select</button>
-      <button data-tool="draw">Draw</button>
-      <button data-tool="join">Join</button>
-      <button data-tool="cut">Cut</button>
-      <button id="mDone">Done</button>
-      <button id="mGap">Gap ▶</button>
-      <button id="mDel">Delete</button>
-      <button id="mUndo">Undo</button>
-      <button id="mSave" class="amber">Save</button>
+    <div id="toast"></div>
+    <div id="mwrap">
+      <div id="mctx"></div>
+      <div id="mbar">
+        <button id="mMenu" class="narrow" title="Menu"><span class="ic">☰</span></button>
+        <button data-tool="select" class="on"><span class="ic">↖</span>Select</button>
+        <button data-tool="draw"><span class="ic">✎︎</span>Draw</button>
+        <button data-tool="join"><span class="ic">⇥</span>Join</button>
+        <button data-tool="cut"><span class="ic">✂︎</span>Cut</button>
+        <button id="mUndo" class="narrow" title="Undo"><span class="ic">↶</span></button>
+        <button id="mRedo" class="narrow" title="Redo"><span class="ic">↷</span></button>
+        <button id="mSave" class="amber"><span class="ic">↑</span><span id="mSaveT">Saved</span></button>
+      </div>
     </div>
   </main>
 </div>
@@ -204,6 +248,9 @@ let tool = "select", sel = null, hover = null, snapPt = null;
 let drag = null, draft = null, joinFrom = null, mouse = { x: 0, y: 0, wx: 0, wz: 0 };
 let gaps = [], gapIdx = -1;
 let W = 0, H = 0, DPR = 1, needDraw = true;
+let pmode = "move";              // touch: what tapping the selected road does (move / add / remove points)
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.body.classList.add("touch");
 const tiles = new Map();
 
 // ------------------------------------------------------------------ helpers
@@ -225,7 +272,14 @@ const toS = (x, z) => [(x - view.cx) * view.s + W / 2, H / 2 - (z - view.cz) * v
 const toW = (sx, sy) => [(sx - W / 2) / view.s + view.cx, (H / 2 - sy) / view.s + view.cz];
 function visible(p) { return (showFor(p)); }
 function showFor(p) { return p.cls === "foot" ? $("showFoot").checked : $("showRoads").checked; }
-function say(msg, kind = "") { const s = $("status"); s.textContent = msg; s.className = kind; }
+let toastT = null;
+function say(msg, kind = "") {
+  const s = $("status"); s.textContent = msg; s.className = kind;
+  const t = $("toast"); if (!msg) { t.classList.remove("show"); return; }
+  t.textContent = msg; t.className = "show " + kind; clearTimeout(toastT);
+  if (msg.endsWith("…")) return;   // "Saving…" stays until the result replaces it
+  toastT = setTimeout(() => t.classList.remove("show"), kind === "bad" ? 7000 : 3200);
+}
 function redraw() { needDraw = true; }
 
 // ------------------------------------------------------------------ loading
@@ -571,7 +625,17 @@ function updateUI() {
     join: joinFrom ? "Click where this road end should connect (another road end merges them)" : "Click a loose road end (dot) to join it to another road",
     cut: "Click a road where it should be cut in two",
   };
+  if (TOUCH) Object.assign(hints, {
+    select: !sel ? "Tap a road to select it · drag to pan · pinch to zoom"
+      : pmode === "add" ? "Tap the selected road where a new point should go"
+      : pmode === "remove" ? "Tap a point to remove it"
+      : "Drag a point to bend the road · tap empty map to deselect",
+    draw: draft ? `Tap to add points (${draft.length} so far) · Finish when done` : "Tap to start a new road (it snaps to roads it touches)",
+    join: joinFrom ? "Tap where this road end should connect" : "Tap a loose road end (dot) to join it",
+    cut: "Tap a road where it should be cut in two",
+  });
   $("toolhint").textContent = hints[tool];
+  mobileBar();
   $("selNone").style.display = sel ? "none" : "";
   $("selInfo").style.display = sel ? "" : "none";
   if (sel) {
@@ -582,11 +646,54 @@ function updateUI() {
   $("saveBtn").disabled = !n;
   $("saveBtn").firstChild.textContent = n ? `Save ${n} change${n > 1 ? "s" : ""} ` : "Saved ";
   $("undoBtn").disabled = $("mUndo").disabled = !undo.length; $("redoBtn").disabled = !redo.length;
-  $("mSave").disabled = !n; $("mSave").textContent = n ? `Save ${n}` : "Saved";
-  $("mDone").style.display = tool === "draw" ? "" : "none"; $("mDel").disabled = !sel;
+  $("mSave").disabled = !n; $("mSaveT").textContent = n ? `Save ${n}` : "Saved"; $("mRedo").disabled = !redo.length;
   $("gapRow").style.display = $("showGaps").checked ? "" : "none";
   $("bendVal").textContent = $("bend").value + " m";
   cv.style.cursor = tool === "select" ? (drag && drag.kind === "pan" ? "grabbing" : "default") : "crosshair";
+}
+
+// ------------------------------------------------------------------ phone: context buttons above the tool bar
+const CLS_SHORT = { main: "Main", paved: "Paved", gravel: "Gravel", dirt: "Dirt", foot: "Foot" };
+let ctxKey = "";
+function chips(cur) {
+  return '<div class="chips">' + Object.keys(CLS_SHORT).map(c =>
+    `<button data-act="cls" data-cls="${c}" class="${c === cur ? "on" : ""}" style="--chip:${COLORS[c]}">${CLS_SHORT[c]}</button>`).join("") + "</div>";
+}
+function mobileBar() {
+  let h = "";
+  if (tool === "select" && sel) {
+    h = '<div class="seg">' + [["move", "Move"], ["add", "Add"], ["remove", "Remove"]].map(([m, t]) =>
+      `<button data-act="pmode" data-m="${m}" class="${pmode === m ? "on" : ""}">${t}</button>`).join("") + "</div>"
+      + '<button data-act="smooth" class="wide2">Smooth</button><button data-act="del" class="wide2">Delete</button>'
+      + chips(sel.cls);
+  } else if (tool === "select") {
+    h = '<button data-act="gap">Next gap ▶</button>';
+  } else if (tool === "draw") {
+    h = chips($("newCls").value)
+      + `<button data-act="back" ${draft ? "" : "disabled"}>⌫ Last point</button>`
+      + `<button data-act="finish" class="${draft && draft.length >= 2 ? "amber" : ""}" ${draft && draft.length >= 2 ? "" : "disabled"}>✓ Finish</button>`
+      + `<button data-act="cancel" ${draft ? "" : "disabled"}>✕ Cancel</button>`;
+  } else if (tool === "join") {
+    h = (joinFrom ? '<button data-act="cancel">✕ Cancel</button>' : "")
+      + '<button data-act="gapPrev">◀ Gap</button><button data-act="gap">Gap ▶</button>';
+  }
+  if (h === ctxKey) return;
+  ctxKey = h; $("mctx").innerHTML = h;
+  requestAnimationFrame(() => document.documentElement.style.setProperty("--barH", $("mwrap").offsetHeight + "px"));
+}
+function mobileAct(b) {
+  const a = b.dataset.act;
+  if (a === "cls") { if (tool === "draw") $("newCls").value = b.dataset.cls; else setClass(b.dataset.cls); }
+  else if (a === "pmode") pmode = b.dataset.m;
+  else if (a === "smooth") smoothSel();
+  else if (a === "del") deleteSel();
+  else if (a === "desel") { sel = null; pmode = "move"; }
+  else if (a === "back") { if (draft) { draft.pop(); if (!draft.length) draft = null; } }
+  else if (a === "finish") finishDraft();
+  else if (a === "cancel") { draft = null; joinFrom = null; }
+  else if (a === "gap" || a === "gapPrev") { if (!$("showGaps").checked) { $("showGaps").checked = true; findGaps(); }
+    if (!gaps.length) say("No loose road ends near another road."); else gotoGap(a === "gap" ? 1 : -1); return; }
+  updateUI(); redraw();
 }
 
 // ------------------------------------------------------------------ drawing
@@ -711,14 +818,14 @@ function draw() {
       pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z);
         if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) return;
         if (Math.hypot(sx - lx, sy - ly) < 7 && i !== pts.length - 1) return; lx = sx; ly = sy;
-        ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, 7); ctx.fill(); ctx.stroke(); });
+        ctx.beginPath(); ctx.arc(sx, sy, TOUCH ? 5 : 3.5, 0, 7); ctx.fill(); ctx.stroke(); });
     }
     for (const e of [pts[0], pts[pts.length - 1]]) { const [sx, sy] = toS(e[0], e[1]); ctx.fillStyle = "#4fd1ff"; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); }
   }
   // loose ends in join mode, gaps
   if (tool === "join" && view.s > 0.25) {
     ctx.fillStyle = "#e5a830";
-    for (const p of vis) for (const e of [p.pts[0], p.pts[p.pts.length - 1]]) { const [sx, sy] = toS(e[0], e[1]); ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, 7); ctx.fill(); }
+    for (const p of vis) for (const e of [p.pts[0], p.pts[p.pts.length - 1]]) { const [sx, sy] = toS(e[0], e[1]); ctx.beginPath(); ctx.arc(sx, sy, TOUCH ? 5 : 3.5, 0, 7); ctx.fill(); }
   }
   if ($("showGaps").checked) {
     ctx.strokeStyle = "#e0705c"; ctx.lineWidth = 2;
@@ -744,6 +851,24 @@ function draw() {
     ctx.beginPath(); ctx.arc(sx, sy, snapPt.end ? 8 : 6, 0, 7); ctx.stroke();
   }
   $("hud").textContent = `X ${mouse.wx.toFixed(1)}  Z ${mouse.wz.toFixed(1)}  ·  ${(view.s).toFixed(2)} px/m  ·  ${paths.length} roads`;
+  if (loupeOn()) drawLoupe();
+}
+// touch: a magnifier in the corner shows what is under the finger while dragging a point
+function loupeOn() { return touches.size === 1 && !pinch && drag && drag.kind === "point" && drag.moved; }
+function drawLoupe() {
+  const R = 62, Z = 2, src = R / Z;
+  const left = mouse.x > W / 2 ? 14 : W - 2 * R - 14, top = 110;
+  const cx = left + R, cy = top + R;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fillStyle = "#0b0d10"; ctx.fill(); ctx.clip();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(cv, (mouse.x - src) * DPR, (mouse.y - src) * DPR, 2 * src * DPR, 2 * src * DPR,
+    (cx - R) * DPR, (cy - R) * DPR, 2 * R * DPR, 2 * R * DPR);
+  ctx.restore();
+  ctx.strokeStyle = "#e5a830"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1; ctx.beginPath();
+  ctx.moveTo(cx - 10, cy); ctx.lineTo(cx - 3, cy); ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + 10, cy);
+  ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy - 3); ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + 10); ctx.stroke();
 }
 function loop() { if (needDraw) draw(); requestAnimationFrame(loop); }
 
@@ -764,10 +889,7 @@ function onDown(e) {
   if (tool === "select") {
     if (sel && showFor(sel)) {
       const vi = nearestVertex(sel, w[0], w[1]);
-      if (vi >= 0 && e.altKey) {
-        if (sel.pts.length <= 2) { say("A road needs at least two points: use Delete to remove it."); return; }
-        const n = mk(sel.pts.filter((_, i) => i !== vi), sel.cls); n.dirty = true; doOp([sel], [n], n); return;
-      }
+      if (vi >= 0 && e.altKey) { removePoint(vi); return; }
       if (vi >= 0) { drag = { kind: "point", path: sel, i: vi, start: w, pts: sel.pts.map(p => [...p]), arc: arcFrom(sel.pts, vi), moved: false }; return; }
     }
     drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: false, click: true };
@@ -800,6 +922,16 @@ function onDown(e) {
   }
 }
 cv.addEventListener("mousedown", e => { HIT = 8; SNAP = 12; onDown(e); });
+function removePoint(vi) {
+  if (sel.pts.length <= 2) { say("A road needs at least two points: use Delete to remove it."); return; }
+  const n = mk(sel.pts.filter((_, i) => i !== vi), sel.cls); n.dirty = true; doOp([sel], [n], n);
+}
+function addPointAt(wx, wz) {   // true when a point was added to the selected road
+  const h = nearestPath(wx, wz, p => p === sel);
+  if (!h || nearestVertex(sel, wx, wz, 4 / view.s) >= 0) return false;
+  const pts = sel.pts.slice(0, h.i).concat([r2([h.x, h.z])], sel.pts.slice(h.i));
+  const n = mk(pts, sel.cls); n.dirty = true; doOp([sel], [n], n); return true;
+}
 function arcFrom(pts, i) {   // distance along the road from point i to every point
   const a = new Array(pts.length); a[i] = 0;
   for (let k = i + 1; k < pts.length; k++) a[k] = a[k-1] + Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]);
@@ -847,43 +979,51 @@ function onUp(e) {
 }
 window.addEventListener("mouseup", onUp);
 function onDbl(e) {
+  if (!e.fromTouch && Date.now() - lastTouch < 900) return;   // the touch code already handled it
   setMouse(e);
   if (tool === "draw") { finishDraft(); return; }
-  if (tool === "select" && sel) {
-    const h = nearestPath(mouse.wx, mouse.wz, p => p === sel);
-    if (h && nearestVertex(sel, mouse.wx, mouse.wz, 4 / view.s) < 0) {
-      const pts = sel.pts.slice(0, h.i).concat([r2([h.x, h.z])], sel.pts.slice(h.i));
-      const n = mk(pts, sel.cls); n.dirty = true; doOp([sel], [n], n); say("Point added: drag it to bend the road.");
-    }
-  }
+  if (tool === "select" && sel && addPointAt(mouse.wx, mouse.wz)) say("Point added: drag it to bend the road.");
 }
 cv.addEventListener("dblclick", onDbl);
 
 // touch: one finger works like the mouse (bigger targets, double-tap = double-click),
 // two fingers pan and pinch-zoom
 const touches = new Map();
-let pinch = null, lastTap = null;
-const asMouse = e => ({ clientX: e.clientX, clientY: e.clientY, button: 0, altKey: false, shiftKey: false, detail: 1 });
+let pinch = null, lastTap = null, lastTouch = 0;
+const asMouse = e => ({ clientX: e.clientX, clientY: e.clientY, button: 0, altKey: false, shiftKey: false, detail: 1, fromTouch: true });
+// on touch, everything except dragging a point of the selected road waits for the finger to lift:
+// a drag pans the map, a tap does the tool's action (so panning never adds stray points)
+function tapAction(t) {
+  setMouse(t); const w = [mouse.wx, mouse.wz];
+  if (tool === "select") {
+    if (sel && pmode === "remove") { const vi = nearestVertex(sel, w[0], w[1]); if (vi >= 0) { removePoint(vi); return; } }
+    if (sel && pmode === "add" && addPointAt(w[0], w[1])) return;
+    const h = nearestPath(w[0], w[1]);
+    if (h) { if (h.p !== sel) pmode = "move"; sel = h.p; }
+    else if (pmode === "move") sel = null;
+    return;
+  }
+  onDown(t); drag = null;   // draw / join / cut act on the tap (and never start a pan)
+}
 cv.addEventListener("pointerdown", e => {
   if (e.pointerType === "mouse") return;
   e.preventDefault(); cv.setPointerCapture(e.pointerId);
-  HIT = 18; SNAP = 24;
+  HIT = 18; SNAP = 24; lastTouch = Date.now();
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touches.size === 2) {
-    if (drag && drag.kind === "point") drag = null;   // second finger: zoom, not edit
-    drag = null;
+    drag = null;   // second finger: zoom, not edit
     const [a, b] = [...touches.values()];
     const r = cv.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: view.s, w: toW(mx, my) };
     return;
   }
-  if (touches.size > 2) return;
-  const now = Date.now();
-  if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
-    lastTap = null; onDbl(asMouse(e)); return;
-  }
+  if (touches.size > 2 || !M) return;
+  const now = Date.now(), dbl = lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
+  if (dbl && (tool === "draw" || (tool === "select" && sel && pmode === "move"))) { lastTap = null; onDbl(asMouse(e)); return; }
   lastTap = { t: now, x: e.clientX, y: e.clientY };
-  onDown(asMouse(e));
+  const t = asMouse(e); setMouse(t);
+  if (tool === "select" && sel && pmode === "move" && showFor(sel) && nearestVertex(sel, mouse.wx, mouse.wz) >= 0) { onDown(t); return; }
+  drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: false, tap: t };
 });
 cv.addEventListener("pointermove", e => {
   if (e.pointerType === "mouse" || !touches.has(e.pointerId)) return;
@@ -895,14 +1035,20 @@ cv.addEventListener("pointermove", e => {
     view.cx = pinch.w[0] - (mx - W / 2) / view.s; view.cz = pinch.w[1] + (my - H / 2) / view.s;
     redraw(); return;
   }
-  if (!pinch) onMove(asMouse(e));
+  if (!pinch && drag) {
+    if (drag.kind === "pan" && Math.hypot(e.clientX - drag.tap.clientX, e.clientY - drag.tap.clientY) < 10) return;   // still a tap
+    onMove(asMouse(e));
+  }
 });
 const touchEnd = e => {
   if (e.pointerType === "mouse" || !touches.has(e.pointerId)) return;
   touches.delete(e.pointerId);
   if (pinch) { if (!touches.size) pinch = null; return; }
-  onUp(asMouse(e));
-  snapPt = null; hover = null; redraw();
+  const d = drag;
+  if (d && d.kind === "pan" && d.tap && !d.moved && e.type === "pointerup") { drag = null; tapAction(d.tap); }
+  else onUp(asMouse(e));
+  if (tool !== "draw" && tool !== "join") snapPt = null;
+  hover = null; updateUI(); redraw();
 };
 cv.addEventListener("pointerup", touchEnd);
 cv.addEventListener("pointercancel", touchEnd);
@@ -953,8 +1099,11 @@ $("undoBtn").onclick = undoOp; $("redoBtn").onclick = redoOp;
 $("saveBtn").onclick = save; $("pubBtn").onclick = publishNow;
 $("mMenu").onclick = () => $("app").querySelector("aside").classList.toggle("open");
 cv.addEventListener("pointerdown", () => $("app").querySelector("aside").classList.remove("open"));
-$("mDone").onclick = finishDraft; $("mDel").onclick = deleteSel; $("mUndo").onclick = undoOp; $("mSave").onclick = save;
-$("mGap").onclick = () => { if (!$("showGaps").checked) { $("showGaps").checked = true; findGaps(); } gotoGap(1); };
+$("asideClose").onclick = () => $("app").querySelector("aside").classList.remove("open");
+$("mUndo").onclick = () => { if (draft) { draft.pop(); if (!draft.length) draft = null; updateUI(); redraw(); } else undoOp(); };
+$("mRedo").onclick = redoOp; $("mSave").onclick = save;
+$("mctx").addEventListener("click", e => { const b = e.target.closest("button[data-act]"); if (b && !b.disabled) mobileAct(b); });
+$("newCls").addEventListener("change", updateUI);
 $("tokenSave").onclick = async () => {
   const v = $("tokenIn").value.trim(); if (!v) return;
   localStorage.setItem("pa_road_token", v); $("tokenIn").value = "";
