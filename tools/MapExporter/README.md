@@ -253,6 +253,24 @@ found nothing.
 The raster `roads` tile layer (made with `--tiles`) is drawn when the pack is built, so it
 only shows hand edits made before that build.
 
+### Auto-fix
+
+The **Auto-fix** box in the Road Editor does the fixes that are usually made by hand, as one
+change you can look over (pink) and take back with Undo. Pick what to fix (what's on
+screen, the whole map, or the selected road; `F` fixes what's on screen, and on a phone it's
+the *Auto-fix screen* button) and how hard to push with **Strength**:
+
+| Strength | What it does |
+|---|---|
+| 0 | takes out road bits laid across bridges and stray scraps |
+| 1-49 | also bars between two parallel roads of other types (motorway carriageways) or on a bridge; joins pieces that just carry on into one road; straightens wiggles up to about 2 m |
+| 50-74 | also short dead-end spurs leaving a road at an angle (10-30 m) |
+| 75-100 | also links between parallel roads of the *same* type, spurs up to 50 m, wiggles up to 4 m |
+
+Road ends and junctions never move, and no point moves more than a few metres. It was tuned
+on the hand fixes made to Nasdara: at 50 it takes out the same bars across the motorway
+and halves the sharp bends, without touching roads that were kept.
+
 ## Accuracy, and tuning
 
 * **Buildings and trees** are exact: the game's own position, rotation and model bounds,
