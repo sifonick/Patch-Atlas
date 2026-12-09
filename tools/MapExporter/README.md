@@ -258,18 +258,35 @@ only shows hand edits made before that build.
 The **Auto-fix** box in the Road Editor does the fixes that are usually made by hand, as one
 change you can look over (pink) and take back with Undo. Pick what to fix (what's on
 screen, the whole map, or the selected road; `F` fixes what's on screen, and on a phone it's
-the *Auto-fix screen* button) and how hard to push with **Strength**:
+the *Auto-fix* button). **Strength** sets every slider below it at once; each fix can then be
+switched off or fine-tuned on its own (the settings are remembered in the browser):
 
-| Strength | What it does |
-|---|---|
-| 0 | takes out road bits laid across bridges and stray scraps |
-| 1-49 | also bars between two parallel roads of other types (motorway carriageways) or on a bridge; joins pieces that just carry on into one road; straightens wiggles up to about 2 m |
-| 50-74 | also short dead-end spurs leaving a road at an angle (10-30 m) |
-| 75-100 | also links between parallel roads of the *same* type, spurs up to 50 m, wiggles up to 4 m |
+| Fix | What it does | Slider |
+|---|---|---|
+| Bits across bridges | road bits laid crosswise over a bridge deck | |
+| Stray scraps | short pieces that touch nothing (up to 4-30 m with Strength) | |
+| Bars between parallel roads | links across motorway carriageways; above 75 also links between parallel roads of the same type | |
+| Remove stubs | short dead ends leaving a road at an angle | longest stub, 5-50 m |
+| Pull loose ends to the road | an end that stops short of a road is carried onto it (or bent over to it), and one that runs a little past a road it crosses is cut back to it; the road it lands on gets a point there | how far, 1-25 m |
+| Join pieces into one road | pieces that simply carry on into each other become one road | |
+| Straighten roads | takes out wobbles (Douglas-Peucker) | biggest wobble, 0.4-8 m |
+| Smooth roads | rounds off kinks and bends (and the corners straightening leaves) | how much |
 
-Road ends and junctions never move, and no point moves more than a few metres. It was tuned
-on the hand fixes made to Nasdara: at 50 it takes out the same bars across the motorway
-and halves the sharp bends, without touching roads that were kept.
+Junctions never move (loose ends are the one exception, on purpose). It was tuned on the
+hand fixes made to Nasdara.
+
+### Brush and copy/paste
+
+**Brush** (`B`): drag over roads. *Pull* moves every road under the circle along with the
+pointer, fully in the middle and fading out across the **Soft edge**; *Smooth* irons out
+bends and wobbles where you brush. Roads that meet move together, so junctions stay joined.
+**Radius** sets the size (`[` and `]` on a keyboard). On a phone one finger brushes and two
+fingers pan and zoom.
+
+**Copy / paste**: select a road and press **Copy** (`Ctrl+C`), then **Paste** (`Ctrl+V`): the
+copy follows the pointer until you click to place it; `Q`/`E` turn it 15° (`Shift`: 1°).
+On a phone drag the copy, turn it with ⟲ ⟳ and tap **Place**. The copied road is kept in the
+browser, so it can be pasted on another map too.
 
 ## Accuracy, and tuning
 
