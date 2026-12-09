@@ -173,8 +173,10 @@ The roads are generated, so some come out wrong: a gap at a junction, a track th
 off the real road, a road that isn't there. The Road Editor lets you fix them on top of the
 satellite image, in your browser, on this PC.
 
-Open it from the app (**Fix roads** after an export, or **Edit roads…** at the top to pick a
-folder), or drag a folder onto `Edit-Roads.bat`. The folder can be:
+Open it from the app (card **5 Fix roads**, **Fix roads** after an export, or **Edit roads…**
+at the top), or drag a folder onto `Edit-Roads.bat`. From the app it opens in its own
+window (Edge or Chrome in app mode: no tabs or address bar) and closes with the app. The
+folder can be:
 
 - an **export folder** (holds `meta.txt` and `pack`): edits are saved to
   `<export>/road-edits.json`, the pack's road files and the pack zip are updated, so you can
@@ -197,8 +199,18 @@ folder), or drag a folder onto `Edit-Roads.bat`. The folder can be:
 | smooth a hand-drawn road | `S` |
 | undo / save | `Ctrl+Z` / `Ctrl+S` |
 
-Changed roads show pink until you save. The map underneath is the map's own `sat` or `topo`
-tiles: from the folder if it has them, otherwise the website's tiles for the official maps.
+Changed roads show pink until you save. **Lines** and **Fade** make the road lines thinner
+or see-through, to check them against the map underneath. Maps to draw on (the **Map** list):
+
+- **Satellite (website)**: the sharp satellite tiles the website uses, for maps it has;
+- **Satellite, full detail (map files)**: cut straight from the map's own satellite
+  textures at their native resolution (for Deer Isle, 1 m per pixel: twice as sharp as a
+  pack's tiles). It reads the map folders in the export's `mods.txt`, renders as you look
+  and caches what it has drawn. Official maps carry only a low-resolution satellite image,
+  so use the website's for those;
+- **Satellite (this pack)**: what the pack you are about to upload holds;
+- **Paper map**: the paper map (Chernarus, Livonia and Sakhal have one);
+- **Relief**: the pack's relief base map.
 
 **Edits survive a re-export.** They are kept apart from the generated roads (`road_edits.py`
 explains the format) and applied again whenever the roads are made or installed: the pack

@@ -9,14 +9,23 @@ FOLDER is any of:
     a Patch Atlas repo checkout (holds data/roads) edits go to data/roads/edits/<key>.json
 Default: the repo this file is in.
 
-It starts a small web server on this PC only (127.0.0.1) and opens the editor page. Each
+It starts a small web server on this PC only (127.0.0.1) and opens the editor page, in its
+own app window with --window (Edge or Chrome app mode, as the Map Exporter app does). Each
 save writes the edits file and updates the roads files straight away; the edits file is
 what makes them last: the pack builder and the website's pack installer apply it again
-whenever the roads are generated or installed (see road_edits.py). The server stops by
-itself a minute after the editor's browser tab is closed. Standard library only.
+whenever the roads are generated or installed (see road_edits.py). The server stops when
+the editor window closes (or a minute after its browser tab is closed).
+
+Backgrounds: the website's satellite, paper and relief tiles for its maps; the folder's own
+tiles; and a full-detail satellite view cut straight from the map's own satellite textures
+(the export's mods.txt, or --sat-from), at the texture's native resolution, rendered as you
+look and cached under %APPDATA%\PatchAtlas\RoadEditor. The full-detail view needs numpy and
+Pillow; everything else is standard library.
 """
 import argparse
+import io
 import json
+import math
 import os
 import re
 import shutil
@@ -27,6 +36,7 @@ import time
 import webbrowser
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import urllib.request
 from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,8 +47,9 @@ PAGE = os.path.join(HERE, "road_editor.html")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,63}$")
 # Pack ids are world names; the website's tile folders use short keys.
 WORLD_KEYS = {"chernarusplus": "chernarus", "enoch": "livonia"}
-ONLINE_TILES = "https://raw.githubusercontent.com/sifonick/Patch-Atlas/main/maps/atlas/tiles/{key}/{layer}/{{z}}/{{x}}/{{y}}.jpg"
-ONLINE_KEYS = {"chernarus", "livonia", "sakhal", "nasdara", "custommap2"}
+SITE_RAW = "https://raw.githubusercontent.com/sifonick/Patch-Atlas/main/"
+DATA = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "PatchAtlas", "RoadEditor")
+ICON = os.path.join(HERE, "gui", "brand", "icon-64.png")
 
 
 def log(msg):
@@ -48,8 +59,10 @@ def log(msg):
 class Target:
     """Where the roads, edits and tiles of a folder are."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, sat_from=None):
         f = os.path.abspath(folder)
+        self.sat_from = [p for p in (sat_from or []) if p and os.path.exists(p)]
+        self.hd = {}
         self.folder = f
         self.export = None
         if os.path.exists(os.path.join(f, "meta.txt")) and os.path.isdir(os.path.join(f, "pack", "data", "roads")):
@@ -88,26 +101,149 @@ class Target:
         z = os.path.join(self.export, f"PatchAtlas-{mid}-pack.zip")
         return z if os.path.exists(z) else None
 
-    def tiles(self, mid):
-        out = {}
-        for layer in ("sat", "topo"):
-            d = os.path.join(self.tiles_dir, mid, layer)
-            if os.path.isdir(d):
-                zs = [int(z) for z in os.listdir(d) if z.isdigit()]
-                ext = "jpg"
-                for z in sorted(zs):
-                    for root, _, files in os.walk(os.path.join(d, str(z))):
-                        if files:
-                            ext = files[0].rsplit(".", 1)[-1]
-                            break
-                    break
-                if zs:
-                    out[layer] = {"url": f"/tiles/{mid}/{layer}/{{z}}/{{x}}/{{y}}.{ext}", "maxZoom": max(zs), "local": True}
-            if layer not in out:
-                key = WORLD_KEYS.get(mid, mid)
-                if key in ONLINE_KEYS:
-                    out[layer] = {"url": ONLINE_TILES.format(key=key, layer=layer), "maxZoom": 6, "local": False}
+    def local_layer(self, mid, layer):
+        d = os.path.join(self.tiles_dir, mid, layer)
+        if not os.path.isdir(d):
+            return None
+        zs = sorted(int(z) for z in os.listdir(d) if z.isdigit())
+        if not zs:
+            return None
+        ext = "jpg"
+        for _, _, files in os.walk(os.path.join(d, str(zs[-1]))):
+            if files:
+                ext = files[0].rsplit(".", 1)[-1]
+                break
+        return {"url": f"/tiles/{mid}/{layer}/{{z}}/{{x}}/{{y}}.{ext}", "maxZoom": zs[-1]}
+
+    def sat_sources(self, mid):
+        """Folders holding the map's PBOs, for the full-detail satellite view."""
+        if self.sat_from:
+            return self.sat_from
+        if self.export and os.path.exists(os.path.join(self.export, "mods.txt")):
+            with open(os.path.join(self.export, "mods.txt"), encoding="utf-8-sig", errors="replace") as f:
+                return [ln.strip() for ln in f if ln.strip() and os.path.exists(ln.strip())]
+        return []
+
+    def layers(self, mid):
+        """Background maps for the editor, best first: [{id, label, url, maxZoom}]."""
+        key = WORLD_KEYS.get(mid, mid)
+        web = website_manifest().get(key, {}) if (self.mode != "repo" or not os.path.isdir(os.path.join(self.tiles_dir, mid))) else {}
+        out = []
+
+        def add(lid, label, info):
+            if info:
+                out.append(dict(info, id=lid, label=label))
+
+        local_sat = self.local_layer(mid, "sat")
+        if self.mode == "repo":
+            add("sat", "Satellite", local_sat)
+        if web.get("sat"):
+            add("sat-web", "Satellite (website)", web["sat"])
+        if self.sat_sources(mid):
+            add("sat-hd", "Satellite, full detail (map files)", {"url": f"/hd/{mid}/{{z}}/{{x}}/{{y}}.jpg", "maxZoom": 0, "hd": True})
+        if self.mode != "repo":
+            add("sat-pack", "Satellite (this pack)", local_sat)
+        add("paper", "Paper map", self.local_layer(mid, "paper") or web.get("paper"))
+        add("topo", "Relief", self.local_layer(mid, "topo") or web.get("topo"))
         return out
+
+
+_MANIFEST = {}
+
+
+def website_manifest():
+    """The website's tile layers by map key ({key: {layer: {url, maxZoom}}}), read once."""
+    if "maps" not in _MANIFEST:
+        _MANIFEST["maps"] = {}
+        try:
+            with urllib.request.urlopen(SITE_RAW + "maps/atlas/tile-manifest.json", timeout=8) as r:
+                man = json.loads(r.read().decode("utf-8"))
+            for key, m in (man.get("maps") or {}).items():
+                lay = {}
+                for name in ("sat", "paper", "topo"):
+                    l = (m.get("layers") or {}).get(name)
+                    if l and not l.get("standIn"):
+                        lay[name] = {"url": SITE_RAW + "maps/atlas/" + l["tileTemplate"],
+                                     "maxZoom": int(l.get("maxNativeZoom") or l.get("maxZoom") or 6)}
+                _MANIFEST["maps"][key] = lay
+        except Exception as e:  # offline: the editor still works on local tiles
+            log(f"Website tiles unavailable ({type(e).__name__}); using local tiles only")
+    return _MANIFEST["maps"]
+
+
+class HdSat:
+    """Satellite tiles cut straight from the map's own satellite textures, at full detail.
+    Built on first use (finding the layer in the PBOs takes a moment) and cached on disk."""
+    CACHE_SQUARES = 12
+
+    def __init__(self, target, mid, size):
+        self.t, self.mid, self.size = target, mid, size
+        self.state, self.message, self.max_zoom = "idle", "", 0
+        self.lock = threading.Lock()
+        self.src = None
+        self.cache_dir = os.path.join(DATA, "hd-cache", re.sub(r"[^a-z0-9_-]", "", mid) + "-" + str(abs(hash(target.folder)) % 10 ** 8))
+
+    def status(self):
+        if self.state == "idle":
+            self.state, self.message = "scanning", "Looking for the satellite image in the map's files…"
+            threading.Thread(target=self._scan, daemon=True).start()
+        return {"state": self.state, "message": self.message, "maxZoom": self.max_zoom}
+
+    def _scan(self):
+        try:
+            import sat_tiles
+            g, _ = sat_tiles.find_layers(self.t.sat_sources(self.mid), self.mid)
+            if not g:
+                self.state, self.message = "none", "No satellite image found in this map's files."
+                return
+            src = sat_tiles.SatSource(g, self.size, workers=1)
+            tm = src.texel_m()
+            self.src = src
+            self.max_zoom = max(0, min(9, math.ceil(math.log2(self.size / (256 * tm)) - 0.1)))
+            self.state = "ready"
+            self.message = f"{tm:.2f} m per pixel from {len(g['tiles'])} map squares (zoom {self.max_zoom})."
+            log("Full-detail satellite: " + self.message)
+        except Exception as e:
+            self.state, self.message = "none", f"Couldn't read the map's satellite image ({type(e).__name__}: {e})."
+            log(self.message)
+
+    def tile(self, z, x, y):
+        if self.state != "ready" or z > self.max_zoom or z < 0:
+            return None
+        n = 2 ** z
+        if not (0 <= x < n and 0 <= y < n):
+            return None
+        p = os.path.join(self.cache_dir, str(z), str(x), f"{y}.jpg")
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                return f.read()
+        T = self.size / n
+        with self.lock:
+            src = self.src
+            # decode a smaller mipmap when zoomed out
+            target = T / 256
+            side = None
+            first = src.decode(next(iter(sorted(src.g["tiles"])))) if not hasattr(self, "_full") else None
+            if first is not None:
+                self._full = first.shape[1]
+            side = self._full
+            while side > 64 and (src.lay["wx"] / (side / 2)) <= target * 1.01:
+                side //= 2
+            if side != src.max_side:
+                src.max_side = side
+                src.cache.clear()
+            ztop = self.size - y * T
+            arr = src.render_band(ztop, ztop - T, x * T, (x + 1) * T, 256, 256)
+            if len(src.cache) > self.CACHE_SQUARES:
+                for k in list(src.cache)[: len(src.cache) - self.CACHE_SQUARES]:
+                    del src.cache[k]
+        from PIL import Image
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        buf = io.BytesIO()
+        Image.fromarray(arr).save(buf, "JPEG", quality=90, subsampling=0)
+        with open(p, "wb") as f:
+            f.write(buf.getvalue())
+        return buf.getvalue()
 
 
 def read_json(path):
@@ -119,7 +255,7 @@ def map_info(t, mid):
     d = read_json(t.roads(mid))
     edits = road_edits.load(t.edits_path(mid), mid)
     return {"id": mid, "name": d.get("map") or mid, "size": d.get("worldSizeMetres") or 0,
-            "edits": road_edits.count(edits), "tiles": t.tiles(mid)}
+            "edits": road_edits.count(edits)}
 
 
 def map_data(t, mid):
@@ -128,7 +264,7 @@ def map_data(t, mid):
     cls = d.get("pathClasses") or ["paved"] * len(paths)
     out = {"id": mid, "name": d.get("map") or mid, "size": d.get("worldSizeMetres") or 0,
            "roads": {"paths": paths, "classes": cls}, "footpaths": {"paths": []},
-           "classNames": d.get("pathClassValues") or {}, "tiles": t.tiles(mid),
+           "classNames": d.get("pathClassValues") or {}, "layers": t.layers(mid),
            "editsFile": t.edits_path(mid), "mode": t.mode,
            "edits": road_edits.count(road_edits.load(t.edits_path(mid), mid))}
     fp = t.foot(mid)
@@ -257,9 +393,21 @@ class Handler(BaseHTTPRequestHandler):
                                        "maps": [map_info(t, m) for m in t.map_ids()]})
             if u.path == "/api/map":
                 return self.send(200, map_data(t, self.map_id(q)))
+            if u.path == "/favicon.png" and os.path.exists(ICON):
+                with open(ICON, "rb") as f:
+                    return self.send(200, f.read(), "image/png")
+            if u.path == "/api/hd":
+                return self.send(200, self.hd_for(self.map_id(q)).status())
+            if u.path.startswith("/hd/"):
+                parts = u.path.split("/")[2:]
+                if len(parts) != 4 or not ID_RE.match(parts[0]) or parts[0] not in t.hd \
+                        or not all(p.isdigit() for p in parts[1:3]) or not re.match(r"^\d+\.jpg$", parts[3]):
+                    return self.send(404, b"", "text/plain")
+                data = t.hd[parts[0]].tile(int(parts[1]), int(parts[2]), int(parts[3][:-4]))
+                return self.send(200, data, "image/jpeg") if data else self.send(404, b"", "text/plain")
             if u.path.startswith("/tiles/"):
                 parts = u.path.split("/")[2:]
-                if len(parts) != 5 or not ID_RE.match(parts[0]) or parts[1] not in ("sat", "topo") \
+                if len(parts) != 5 or not ID_RE.match(parts[0]) or parts[1] not in ("sat", "topo", "paper") \
                         or not all(p.isdigit() for p in parts[2:4]) or not re.match(r"^\d+\.(jpg|jpeg|png|webp)$", parts[4]):
                     return self.send(404, b"", "text/plain")
                 p = os.path.join(t.tiles_dir, *parts)
@@ -271,6 +419,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {"ok": False, "message": "Not found"})
         except Exception as e:
             return self.send(500, {"ok": False, "message": f"{type(e).__name__}: {e}"})
+
+    def hd_for(self, mid):
+        t = self.target
+        with Handler.lock:
+            if mid not in t.hd:
+                t.hd[mid] = HdSat(t, mid, read_json(t.roads(mid)).get("worldSizeMetres") or 0)
+        return t.hd[mid]
 
     def do_POST(self):
         u = urlparse(self.path)
@@ -293,6 +448,39 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(500, {"ok": False, "message": f"{type(e).__name__}: {e}"})
 
 
+def find_app_browser():
+    """Edge (on every Windows 10/11 PC) or Chrome, which can show a page as a plain app window."""
+    names = []
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            names += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                      os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    for p in names:
+        if os.path.exists(p):
+            return p
+    for n in ("msedge", "google-chrome", "chromium", "chromium-browser", "chrome"):
+        if shutil.which(n):
+            return shutil.which(n)
+    return None
+
+
+def open_window(url):
+    """Show the editor in its own window (no tabs, no address bar). Its own browser profile
+    keeps it a separate process, so closing the window can stop the editor."""
+    exe = find_app_browser()
+    if not exe:
+        return None
+    profile = os.path.join(DATA, "window-profile")
+    os.makedirs(profile, exist_ok=True)
+    args = [exe, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+            "--window-size=1600,980", "--disable-features=Translate"]
+    try:
+        return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                creationflags=0x08000000 if os.name == "nt" else 0)
+    except OSError:
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", nargs="?", default=os.path.normpath(os.path.join(HERE, "..", "..")))
@@ -300,9 +488,14 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--keep-running", action="store_true", help="don't stop when the editor tab is closed")
+    ap.add_argument("--window", action="store_true",
+                    help="open as an app window (Edge or Chrome app mode, no tabs or address bar); stops when it closes")
+    ap.add_argument("--sat-from", metavar="FOLDERS",
+                    help="map mod folders or .pbo files, separated by ';', for the full-detail satellite view "
+                         "(default: the export's mods.txt)")
     a = ap.parse_args()
 
-    t = Target(a.folder.strip('"'))
+    t = Target(a.folder.strip('"'), [p.strip().strip('"') for p in (a.sat_from or "").split(";") if p.strip()])
     if not t.map_ids():
         raise SystemExit(f"No roads files (*_smooth.json) in {t.roads_dir}")
     Handler.target = t
@@ -319,14 +512,27 @@ def main():
     if a.map:
         url += "#" + a.map
     log(f"Road Editor for {t.folder} ({t.mode}): {url}")
-    log("Leave this window open while you edit. It closes itself a minute after the editor tab is closed.")
+    log("Leave this running while you edit. It stops by itself when the editor is closed.")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    if not a.no_browser:
+    threading.Thread(target=website_manifest, daemon=True).start()
+    win, started = None, time.time()
+    if a.window:
+        win = open_window(url)
+        if not win:
+            log("No Edge or Chrome found for an app window: opening your browser instead.")
+    if not win and not a.no_browser:
         webbrowser.open(url)
     try:
         while True:
-            time.sleep(5)
-            if not a.keep_running and time.time() - Handler.last_ping[0] > 75:
+            time.sleep(1 if win else 5)
+            if win and win.poll() is not None:
+                if time.time() - started < 8:
+                    # handed over to a window that was already open: watch the page's pings instead
+                    win = None
+                    continue
+                log("The editor window was closed: stopping.")
+                break
+            if not win and not a.keep_running and time.time() - Handler.last_ping[0] > 75:
                 log("The editor tab was closed: stopping.")
                 break
     except KeyboardInterrupt:
