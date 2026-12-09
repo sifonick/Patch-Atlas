@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Patch Atlas Road Editor</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.png">
 <style>
   :root {
     --bg: #0f1114; --nav: #13161a; --surface: #1a1e23; --field: #23282e; --line: #323840;
@@ -64,9 +65,12 @@
 
     <h2>View</h2>
     <div class="row"><label>Map</label>
-      <select id="bgSel"><option value="sat">Satellite</option><option value="topo">Relief</option><option value="none">None</option></select>
+      <select id="bgSel"></select>
     </div>
+    <div class="hint" id="bgInfo"></div>
     <div class="row"><label>Dim</label><input type="range" id="dim" min="0" max="85" value="30"></div>
+    <div class="row"><label>Lines</label><input type="range" id="lineW" min="15" max="150" value="100" title="Road line width"></div>
+    <div class="row"><label>Fade</label><input type="range" id="lineA" min="0" max="85" value="0" title="Make road lines see-through to check them against the map"></div>
     <label class="check"><input type="checkbox" id="showRoads" checked> Roads</label>
     <label class="check"><input type="checkbox" id="showFoot" checked> Footpaths</label>
     <label class="check"><input type="checkbox" id="showGaps"> Show gaps (loose road ends)</label>
@@ -213,7 +217,10 @@ async function loadMap(id, fit, force) {
   paths = []; undo = []; redo = []; sel = null; draft = null; joinFrom = null; tiles.clear();
   d.roads.paths.forEach((pts, i) => { if (pts.length >= 2) paths.push(mk(pts, d.roads.classes[i] || "paved", true)); });
   d.footpaths.paths.forEach(pts => { if (pts.length >= 2) paths.push(mk(pts, "foot", true)); });
-  if (!d.tiles[$("bgSel").value] && $("bgSel").value !== "none") $("bgSel").value = d.tiles.sat ? "sat" : d.tiles.topo ? "topo" : "none";
+  const was = $("bgSel").value;
+  $("bgSel").innerHTML = d.layers.map(l => `<option value="${l.id}">${l.label}</option>`).join("") + `<option value="none">None</option>`;
+  $("bgSel").value = d.layers.some(l => l.id === was) ? was : (d.layers[0] ? d.layers[0].id : "none");
+  bgChanged();
   if (keep) view = keep; else { view.cx = view.cz = d.size / 2; view.s = Math.min(W, H) / d.size * 0.95; }
   $("editsInfo").textContent = `${d.edits} hand edits saved for this map. Edits file: ${d.editsFile}`;
   $("loading").style.display = "none";
@@ -461,10 +468,35 @@ function getTile(t, z, x, y) {
   } else { tiles.delete(url); tiles.set(url, im); }
   return im;
 }
-function drawTiles() {
-  const bg = $("bgSel").value, t = M.tiles[bg];
-  if (!t) return;
+function layerById(id) { return M.layers.find(l => l.id === id); }
+function fallbackFor(t) {   // what to show under (and when zoomed out from) the full-detail satellite
+  return M.layers.find(l => l !== t && !l.hd && l.id.startsWith("sat")) || M.layers.find(l => l !== t && !l.hd);
+}
+let hdPoll = null;
+async function bgChanged() {
+  const t = M && layerById($("bgSel").value);
+  $("bgInfo").textContent = "";
+  if (t && t.hd) {
+    clearTimeout(hdPoll);
+    const id = M.id;
+    const check = async () => {
+      if (!M || M.id !== id) return;
+      const r = await api("/api/hd?id=" + encodeURIComponent(id));
+      $("bgInfo").textContent = r.message;
+      if (r.state === "scanning") { hdPoll = setTimeout(check, 1500); return; }
+      if (r.state === "ready") { t.maxZoom = r.maxZoom; t.minZoom = Math.max(0, r.maxZoom - 3); t.ready = true; }
+      else { t.failed = true; }
+      redraw();
+    };
+    check().catch(e => { $("bgInfo").textContent = e.message; });
+  } else if (t && t.id === "sat-pack") {
+    $("bgInfo").textContent = "The pack's own satellite tiles, as the website will show them for this pack.";
+  }
+  redraw();
+}
+function drawLayer(t, minZ) {
   const z = tileZoom(t), n = 2 ** z, T = M.size / n;
+  if (minZ !== undefined && z < minZ) return;
   const [x0, z1] = toW(0, 0), [x1, z0] = toW(W, H);
   const tx0 = Math.max(0, Math.floor(x0 / T)), tx1 = Math.min(n - 1, Math.floor(x1 / T));
   const ty0 = Math.max(0, Math.floor((M.size - z1) / T)), ty1 = Math.min(n - 1, Math.floor((M.size - z0) / T));
@@ -473,7 +505,7 @@ function drawTiles() {
     const im = getTile(t, z, tx, ty);
     if (im.complete && im.naturalWidth) { ctx.drawImage(im, sx, sy, sz + 0.5, sz + 0.5); continue; }
     // stand-in: a parent tile that is already loaded
-    for (let up = 1; up <= z; up++) {
+    for (let up = 1; up <= z - (minZ || 0); up++) {
       const pz = z - up, px = tx >> up, py = ty >> up, f = 2 ** up;
       const pim = tiles.get(t.url.replace("{z}", pz).replace("{x}", px).replace("{y}", py));
       if (pim && pim.complete && pim.naturalWidth) {
@@ -481,6 +513,14 @@ function drawTiles() {
       }
     }
   }
+}
+function drawTiles() {
+  const t = layerById($("bgSel").value);
+  if (!t) return;
+  if (!t.hd) { drawLayer(t); return; }
+  const fb = fallbackFor(t);
+  if (fb) drawLayer(fb);
+  if (t.ready) drawLayer(t, t.minZoom);
 }
 function tracePath(p, override) {
   const pts = override || p.pts; let lx = -1e9, ly = -1e9;
@@ -503,7 +543,8 @@ function draw() {
   const [ex, ey] = toS(0, M.size); ctx.strokeStyle = "#323840"; ctx.lineWidth = 1; ctx.strokeRect(ex, ey, M.size * view.s, M.size * view.s);
   const [vx0, vz1] = toW(-20, -20), [vx1, vz0] = toW(W + 20, H + 20);
   const vis = paths.filter(p => showFor(p) && !(p.box[2] < vx0 || p.box[0] > vx1 || p.box[3] < vz0 || p.box[1] > vz1));
-  const zoomW = Math.max(0.6, Math.min(2.2, Math.sqrt(view.s * 4)));
+  const zoomW = Math.max(0.6, Math.min(2.2, Math.sqrt(view.s * 4))) * (+$("lineW").value / 100);
+  ctx.globalAlpha = 1 - (+$("lineA").value / 100);
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   const dragging = drag && drag.kind === "point" ? drag.path : null;
   // casing
@@ -525,6 +566,7 @@ function draw() {
     if (any) { ctx.strokeStyle = "#ff5ad2"; ctx.lineWidth = (WIDTH[cls] + 1.5) * zoomW; ctx.stroke(); ctx.strokeStyle = COLORS[cls]; ctx.lineWidth = WIDTH[cls] * zoomW * 0.5; ctx.stroke(); }
   }
   ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
   // hover + selection
   if (hover && hover !== sel && showFor(hover)) { ctx.strokeStyle = "rgba(79,209,255,0.55)"; ctx.lineWidth = 6 * zoomW; ctx.beginPath(); tracePath(hover); ctx.stroke(); }
   if (sel && showFor(sel)) {
@@ -715,7 +757,7 @@ window.addEventListener("keydown", e => {
 // ------------------------------------------------------------------ panel
 document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
 $("mapSel").onchange = () => loadMap($("mapSel").value, true);
-$("bgSel").onchange = redraw; $("dim").oninput = redraw;
+$("bgSel").onchange = bgChanged; $("dim").oninput = $("lineW").oninput = $("lineA").oninput = redraw;
 $("showRoads").onchange = $("showFoot").onchange = () => { if (sel && !showFor(sel)) sel = null; updateUI(); redraw(); };
 $("showGaps").onchange = () => { if ($("showGaps").checked) findGaps(); else { gapIdx = -1; $("gapInfo").textContent = ""; } updateUI(); redraw(); };
 $("nextGap").onclick = () => gotoGap(1); $("prevGap").onclick = () => gotoGap(-1);

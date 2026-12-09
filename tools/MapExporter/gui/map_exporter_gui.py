@@ -281,6 +281,7 @@ class App:
         self.stopping = False
         self.started_at = None
         self.zip_path = None
+        self.editors = []
         self.error_line = ""
         self.auto_world = self.cfg.get("auto_world", "")
         self.auto_name = self.cfg.get("auto_name", "")
@@ -506,6 +507,15 @@ class App:
         self.status.pack(side="left", fill="x", expand=True)
         self.clock = self.label(row, "", 10, MUTED)
         self.clock.pack(side="right")
+
+        # 5 roads
+        c, b = self.card(right, 5, "Fix roads",
+                         "Correct the roads by hand over the satellite or paper map. Fixes are kept when you export again.")
+        c.pack(fill="x", pady=(12, 0))
+        row = tk.Frame(b, bg=SURFACE)
+        row.pack(fill="x")
+        self.button(row, "Open Road Editor", self.edit_roads, "olive").pack(side="left")
+        self.button(row, "Other folder…", lambda: self.edit_roads(ask=True)).pack(side="left", padx=(8, 0))
 
         # result
         self.result = tk.Frame(right, bg=SURFACE, highlightthickness=1, highlightbackground=OLIVE)
@@ -1026,11 +1036,13 @@ class App:
         if WINDOWS and py[0].lower() == "py":
             py = ["pyw", "-3"] if shutil.which("pyw") else py
         try:
-            subprocess.Popen(py + [str(TOOL / "road_editor.py"), str(folder)], cwd=str(TOOL), creationflags=NO_WINDOW)
+            # its own app window (no tabs or address bar); it closes with this app
+            self.editors.append(subprocess.Popen(py + [str(TOOL / "road_editor.py"), str(folder), "--window"],
+                                                 cwd=str(TOOL), creationflags=NO_WINDOW))
         except OSError as e:
             messagebox.showwarning(APP, f"Couldn't start the Road Editor: {e}", parent=self.root)
             return
-        self.say(f"Road Editor opening in your browser for {folder}. Save there, then upload the pack as usual.", "me")
+        self.say(f"Road Editor opening for {folder}. Saving there also updates the pack, ready to upload.", "me")
 
     def make_shortcut(self):
         """Desktop and Start menu shortcuts with the app's icon and AppUserModelID (see make_shortcuts.ps1)."""
@@ -1059,6 +1071,12 @@ class App:
         self._close_now()
 
     def _close_now(self):
+        for p in getattr(self, "editors", []):
+            if p.poll() is None:   # close Road Editor windows with the app (unsaved work prompts there first)
+                if WINDOWS:
+                    subprocess.run(["taskkill", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
+                else:
+                    p.terminate()
         self.remember()
         self.root.destroy()
 
