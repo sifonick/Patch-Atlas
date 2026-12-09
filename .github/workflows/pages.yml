@@ -1,6 +1,6 @@
 # Publishes only the folders the website loads through GitHub Pages
 # (https://sifonick.github.io/Patch-Atlas/...): the per-map tiles in maps/<map>/
-# and data/. Everything else in the repo (model images, maps/atlas, capture results,
+# and data/, plus the Road Editor page (road-editor/). Everything else in the repo (model images, maps/atlas, capture results,
 # tools) is served from raw.githubusercontent.com or jsDelivr, or not used by the site,
 # so it stays out of the Pages upload. The whole repo is ~5 GB and 190,000 files, which
 # is over the 1 GB Pages limit and made the old deploy time out.
@@ -12,7 +12,7 @@ name: Publish map files to Pages
 on:
   push:
     branches: [main]
-    paths: ['maps/**', 'data/**', '.github/workflows/pages.yml']
+    paths: ['maps/**', 'data/**', 'tools/MapExporter/road_editor.html', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -36,9 +36,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           sparse-checkout: |
-            maps
-            data
-          sparse-checkout-cone-mode: true
+            /maps/
+            /data/
+            /tools/MapExporter/road_editor.html
+          sparse-checkout-cone-mode: false
 
       - name: Build the site folder
         run: |
@@ -50,6 +51,9 @@ jobs:
             [ "$name" = "atlas" ] && continue   # served through jsDelivr, too big for Pages
             cp -r "$d" "_site/maps/$name"
           done
+          # the Road Editor, for fixing roads from a phone or any browser
+          mkdir -p _site/road-editor
+          cp tools/MapExporter/road_editor.html _site/road-editor/index.html
           touch _site/.nojekyll
           echo "Site size:"; du -sh _site; find _site -type f | wc -l
 

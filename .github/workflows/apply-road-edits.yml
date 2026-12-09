@@ -1,0 +1,53 @@
+# Applies road fixes saved from the online Road Editor (the phone / any-browser version at
+# https://sifonick.github.io/Patch-Atlas/road-editor/). Each save is a small file in
+# data/roads/edits/pending/; this job folds it into the map's edits file
+# (data/roads/edits/<key>.json, which re-exports and pack installs apply again), applies it
+# to data/roads/<key>_smooth.json, removes the pending file and republishes Pages.
+name: Apply road edits
+
+on:
+  push:
+    branches: [main]
+    paths: ['data/roads/edits/pending/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: apply-road-edits
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /data/roads/
+            /tools/MapExporter/road_edits.py
+
+      - name: Apply the saves
+        run: python3 -I tools/MapExporter/road_edits.py --fold-pending data/roads
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/roads
+          if git diff --cached --quiet; then echo "Nothing to apply."; exit 0; fi
+          git commit -q -m "Apply road edits from the Road Editor"
+          for n in 1 2 3 4; do
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((n*5)); git pull -q --rebase origin main
+          done
+          echo "::error::Couldn't push the applied road edits"; exit 1
+
+      - name: Republish GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "${{ github.repository }}" --ref main || echo "::warning::Couldn't start the Pages workflow"
