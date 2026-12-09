@@ -54,6 +54,8 @@ jobs:
           # the Road Editor, for fixing roads from a phone or any browser
           mkdir -p _site/road-editor
           cp tools/MapExporter/road_editor.html _site/road-editor/index.html
+          # build stamp, so a phone can tell whether it has the latest page
+          sed -i "s/BUILD_STAMP/${GITHUB_SHA::7} $(date -u '+%Y-%m-%d %H:%M') UTC/" _site/road-editor/index.html
           touch _site/.nojekyll
           echo "Site size:"; du -sh _site; find _site -type f | wc -l
 
