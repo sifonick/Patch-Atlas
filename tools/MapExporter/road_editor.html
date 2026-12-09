@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Patch Atlas Road Editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1114; --nav: #13161a; --surface: #1a1e23; --field: #23282e; --line: #323840;
+    --ink: #e6e8df; --soft: #c9ccc2; --muted: #9aa092; --olive: #6b7c3e; --olive-hi: #7d9149;
+    --amber: #e5a830; --amber-hi: #f0b94a; --good: #8fbf5a; --bad: #e0705c; --sel: #4fd1ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #app { display: grid; grid-template-columns: 290px 1fr; height: 100%; }
+  aside { background: var(--nav); border-right: 1px solid var(--line); overflow-y: auto; padding: 12px 14px 20px; }
+  h1 { font-size: 17px; letter-spacing: .5px; margin: 0 0 2px; }
+  h1 b { color: var(--amber); }
+  .sub { color: var(--muted); font-size: 11.5px; margin-bottom: 10px; word-break: break-all; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 14px 0 6px; }
+  select, input[type=number] { background: var(--field); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 4px; padding: 4px 6px; font: inherit; width: 100%; }
+  button { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 4px;
+    padding: 6px 8px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--olive-hi); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.on { background: var(--olive); border-color: var(--olive-hi); color: #fff; }
+  button.amber { background: var(--amber); color: #0f1114; border-color: var(--amber-hi); font-weight: 600; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tools button { text-align: left; }
+  .tools kbd, .keys kbd { float: right; }
+  kbd { font: 11px Consolas, monospace; color: var(--muted); }
+  .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+  .row > * { flex: 1; }
+  .row label { flex: 0 0 auto; }
+  label { color: var(--soft); }
+  .check { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
+  .hint { color: var(--muted); font-size: 11.5px; margin: 4px 0; }
+  #selbox { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  #status { margin-top: 8px; font-size: 12px; color: var(--soft); min-height: 18px; white-space: pre-wrap; }
+  #status.bad { color: var(--bad); } #status.good { color: var(--good); }
+  .keys { color: var(--soft); font-size: 12px; }
+  .keys div { padding: 1px 0; border-bottom: 1px dotted #262b31; }
+  main { position: relative; overflow: hidden; }
+  canvas { position: absolute; inset: 0; display: block; }
+  #hud { position: absolute; left: 10px; bottom: 8px; background: rgba(15,17,20,.8); padding: 4px 8px;
+    border-radius: 4px; color: var(--soft); font: 12px Consolas, monospace; pointer-events: none; }
+  #toolhint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(15,17,20,.85);
+    border: 1px solid var(--line); padding: 5px 12px; border-radius: 16px; color: var(--ink); pointer-events: none; }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(15,17,20,.7); font-size: 16px; }
+  .legend span { display: inline-block; width: 18px; height: 4px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+  .legend div { margin: 2px 0; color: var(--soft); }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>PATCH ATLAS <b>ROAD EDITOR</b></h1>
+    <div class="sub" id="folder"></div>
+
+    <div class="row"><select id="mapSel"></select></div>
+
+    <h2>View</h2>
+    <div class="row"><label>Map</label>
+      <select id="bgSel"><option value="sat">Satellite</option><option value="topo">Relief</option><option value="none">None</option></select>
+    </div>
+    <div class="row"><label>Dim</label><input type="range" id="dim" min="0" max="85" value="30"></div>
+    <label class="check"><input type="checkbox" id="showRoads" checked> Roads</label>
+    <label class="check"><input type="checkbox" id="showFoot" checked> Footpaths</label>
+    <label class="check"><input type="checkbox" id="showGaps"> Show gaps (loose road ends)</label>
+    <div class="row" id="gapRow" style="display:none">
+      <button id="prevGap">◀ Prev</button><button id="nextGap">Next gap ▶ <kbd>N</kbd></button>
+    </div>
+    <div class="hint" id="gapInfo"></div>
+
+    <h2>Tools</h2>
+    <div class="tools">
+      <button data-tool="select" class="on">Select / move <kbd>V</kbd></button>
+      <button data-tool="draw">Draw road <kbd>D</kbd></button>
+      <button data-tool="join">Join gap <kbd>J</kbd></button>
+      <button data-tool="cut">Cut road <kbd>C</kbd></button>
+    </div>
+    <div class="row" style="margin-top:8px"><label>Bend</label><input type="range" id="bend" min="0" max="120" value="25">
+      <span id="bendVal" style="flex:0 0 44px;text-align:right">25 m</span></div>
+    <div class="hint">How far along the road a dragged point pulls its neighbours. 0 moves one point.</div>
+    <div class="row"><label>New roads</label>
+      <select id="newCls">
+        <option value="main">Main road</option><option value="paved" selected>Paved</option>
+        <option value="gravel">Gravel</option><option value="dirt">Dirt track</option><option value="foot">Footpath</option>
+      </select>
+    </div>
+
+    <h2>Selected road</h2>
+    <div id="selbox"><div class="hint" id="selNone">Click a road to select it.</div>
+      <div id="selInfo" style="display:none">
+        <div class="row"><select id="selCls">
+          <option value="main">Main road</option><option value="paved">Paved</option>
+          <option value="gravel">Gravel</option><option value="dirt">Dirt track</option><option value="foot">Footpath</option>
+        </select></div>
+        <div class="hint" id="selMeta"></div>
+        <div class="row"><button id="smoothBtn">Smooth <kbd>S</kbd></button><button id="delBtn">Delete <kbd>Del</kbd></button></div>
+      </div>
+    </div>
+
+    <h2>Save</h2>
+    <div class="row"><button id="undoBtn">Undo</button><button id="redoBtn">Redo</button></div>
+    <div class="row"><button id="saveBtn" class="amber">Save edits <kbd style="color:#3a3a3a">Ctrl+S</kbd></button></div>
+    <div class="row" id="pubRow" style="display:none"><button id="pubBtn">Publish to GitHub</button></div>
+    <div id="status"></div>
+    <div class="hint" id="editsInfo"></div>
+
+    <h2>Keys</h2>
+    <div class="keys">
+      <div>Pan <kbd>drag empty map / right-drag</kbd></div>
+      <div>Zoom <kbd>wheel</kbd></div>
+      <div>Move a point <kbd>drag it (selected road)</kbd></div>
+      <div>Add a point <kbd>double-click road</kbd></div>
+      <div>Remove a point <kbd>Alt+click it</kbd></div>
+      <div>Change type <kbd>1-4, 5 footpath</kbd></div>
+      <div>Finish drawing <kbd>Enter / double-click</kbd></div>
+      <div>Undo last point <kbd>Backspace</kbd></div>
+      <div>Cancel <kbd>Esc</kbd></div>
+      <div>No snapping <kbd>hold Shift</kbd></div>
+      <div>Undo / redo <kbd>Ctrl+Z / Ctrl+Y</kbd></div>
+    </div>
+    <h2>Colours</h2>
+    <div class="legend">
+      <div><span style="background:#ff9a3c"></span>Main road</div>
+      <div><span style="background:#f2e6c9"></span>Paved</div>
+      <div><span style="background:#d2ad6d"></span>Gravel</div>
+      <div><span style="background:#a8784a"></span>Dirt track</div>
+      <div><span style="background:#8fbf5a"></span>Footpath</div>
+      <div><span style="background:#4fd1ff"></span>Selected</div>
+      <div><span style="background:#ff5ad2"></span>Changed, not saved yet</div>
+    </div>
+  </aside>
+  <main id="main">
+    <canvas id="cv"></canvas>
+    <div id="toolhint"></div>
+    <div id="hud"></div>
+    <div id="loading">Loading…</div>
+  </main>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+const COLORS = { main: "#ff9a3c", paved: "#f2e6c9", gravel: "#d2ad6d", dirt: "#a8784a", foot: "#8fbf5a" };
+const WIDTH = { main: 4, paved: 3.2, gravel: 2.8, dirt: 2.3, foot: 1.8 };
+const NAMES = { main: "Main road", paved: "Paved", gravel: "Gravel", dirt: "Dirt track", foot: "Footpath" };
+const HIT = 8, SNAP = 12;
+
+let maps = [], M = null;          // map list, current map
+let paths = [];                   // {id, cls ('foot' = footpath layer), pts, orig, box, dirty}
+let nextId = 1;
+let undo = [], redo = [];
+let view = { cx: 0, cz: 0, s: 0.05 };   // centre (world m) and scale (px per metre)
+let tool = "select", sel = null, hover = null, snapPt = null;
+let drag = null, draft = null, joinFrom = null, mouse = { x: 0, y: 0, wx: 0, wz: 0 };
+let gaps = [], gapIdx = -1;
+let W = 0, H = 0, DPR = 1, needDraw = true;
+const tiles = new Map();
+
+// ------------------------------------------------------------------ helpers
+const layerOf = p => p.cls === "foot" ? "footpaths" : "roads";
+function bbox(pts) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const [x, z] of pts) { if (x < a) a = x; if (z < b) b = z; if (x > c) c = x; if (z > d) d = z; }
+  return [a, b, c, d];
+}
+function mk(pts, cls, orig = false) { return { id: nextId++, cls, pts, orig, box: bbox(pts) }; }
+function len(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return L; }
+function segProj(p, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz;
+  const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L)) : 0;
+  const x = a[0] + t * dx, z = a[1] + t * dz;
+  return { t, x, z, d: Math.hypot(p[0] - x, p[1] - z) };
+}
+const toS = (x, z) => [(x - view.cx) * view.s + W / 2, H / 2 - (z - view.cz) * view.s];
+const toW = (sx, sy) => [(sx - W / 2) / view.s + view.cx, (H / 2 - sy) / view.s + view.cz];
+function visible(p) { return (showFor(p)); }
+function showFor(p) { return p.cls === "foot" ? $("showFoot").checked : $("showRoads").checked; }
+function say(msg, kind = "") { const s = $("status"); s.textContent = msg; s.className = kind; }
+function redraw() { needDraw = true; }
+
+// ------------------------------------------------------------------ loading
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Road-Editor": "1" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok && j.ok !== false) throw new Error(j.message || r.statusText);
+  return j;
+}
+async function init() {
+  const j = await api("/api/maps");
+  maps = j.maps;
+  $("folder").textContent = j.folder;
+  $("pubRow").style.display = j.mode === "repo" ? "" : "none";
+  $("mapSel").innerHTML = maps.map(m => `<option value="${m.id}">${m.name} (${m.id})</option>`).join("");
+  const want = location.hash.slice(1);
+  if (maps.some(m => m.id === want)) $("mapSel").value = want;
+  await loadMap($("mapSel").value, true);
+  setInterval(() => fetch("/api/ping").catch(() => {}), 20000);
+}
+async function loadMap(id, fit, force) {
+  if (!force && dirtyCount() && !confirm("You have unsaved changes on this map. Leave them?")) { $("mapSel").value = M.id; return; }
+  $("loading").style.display = "flex";
+  const d = await api("/api/map?id=" + encodeURIComponent(id));
+  const keep = M && M.id === d.id && !fit ? { ...view } : null;
+  M = d; location.hash = d.id;
+  paths = []; undo = []; redo = []; sel = null; draft = null; joinFrom = null; tiles.clear();
+  d.roads.paths.forEach((pts, i) => { if (pts.length >= 2) paths.push(mk(pts, d.roads.classes[i] || "paved", true)); });
+  d.footpaths.paths.forEach(pts => { if (pts.length >= 2) paths.push(mk(pts, "foot", true)); });
+  if (!d.tiles[$("bgSel").value] && $("bgSel").value !== "none") $("bgSel").value = d.tiles.sat ? "sat" : d.tiles.topo ? "topo" : "none";
+  if (keep) view = keep; else { view.cx = view.cz = d.size / 2; view.s = Math.min(W, H) / d.size * 0.95; }
+  $("editsInfo").textContent = `${d.edits} hand edits saved for this map. Edits file: ${d.editsFile}`;
+  $("loading").style.display = "none";
+  if ($("showGaps").checked) findGaps();
+  updateUI(); redraw();
+}
+
+// ------------------------------------------------------------------ edits & undo
+function apply(op) {   // op = {rm: [path], add: [path]}
+  const gone = new Set(op.rm);
+  paths = paths.filter(p => !gone.has(p));
+  for (const p of op.add) { p.box = bbox(p.pts); paths.push(p); }
+  if (sel && gone.has(sel)) sel = op.add.length === 1 ? op.add[0] : null;
+}
+function doOp(rm, add, keepSel) {
+  const op = { rm, add, sel: keepSel };
+  apply(op); undo.push(op); redo = [];
+  if (keepSel !== undefined) sel = keepSel;
+  if ($("showGaps").checked) findGaps();
+  updateUI(); redraw();
+}
+function undoOp() {
+  const op = undo.pop(); if (!op) return;
+  apply({ rm: op.add, add: op.rm }); redo.push(op); sel = null;
+  if ($("showGaps").checked) findGaps();
+  updateUI(); redraw();
+}
+function redoOp() {
+  const op = redo.pop(); if (!op) return;
+  apply(op); undo.push(op); sel = null;
+  if ($("showGaps").checked) findGaps();
+  updateUI(); redraw();
+}
+function delta() {
+  const live = new Set(paths);
+  const out = { roads: { removed: [], added: [] }, footpaths: { removed: [], added: [] } };
+  // originals no longer present, and new paths present (a path's layer is fixed at creation)
+  const seen = new Set();
+  const walk = op => { for (const p of op.rm) if (p.orig && !live.has(p) && !seen.has(p)) { seen.add(p); out[layerOf(p)].removed.push(p.pts); } };
+  undo.forEach(walk);
+  for (const p of paths) if (!p.orig) out[layerOf(p)].added.push(p.cls === "foot" ? { points: p.pts } : { points: p.pts, class: p.cls });
+  return out;
+}
+function dirtyCount() { const d = delta(); return d.roads.removed.length + d.roads.added.length + d.footpaths.removed.length + d.footpaths.added.length; }
+
+async function save() {
+  const d = delta(), n = dirtyCount();
+  if (!n) { say("Nothing to save."); return; }
+  $("saveBtn").disabled = true; say("Saving…");
+  try {
+    const r = await api("/api/save?id=" + encodeURIComponent(M.id), d);
+    if (!r.ok) throw new Error(r.message);
+    say(r.message + (r.details && r.details.length ? "\n" + r.details.join("\n") : ""), "good");
+    const msg = $("status").textContent, cls = $("status").className;
+    await loadMap(M.id, false, true);
+    say(msg, cls);
+  } catch (e) { say("Save failed: " + e.message, "bad"); }
+  updateUI();
+}
+async function publishNow() {
+  if (dirtyCount()) { say("Save your edits first.", "bad"); return; }
+  if (!confirm("Commit this map's roads and edits files and push them to GitHub?")) return;
+  say("Publishing…");
+  try { const r = await api("/api/publish?id=" + encodeURIComponent(M.id), {}); say(r.message + (r.log ? "\n\n" + r.log : ""), r.ok ? "good" : "bad"); }
+  catch (e) { say("Publish failed: " + e.message, "bad"); }
+}
+
+// ------------------------------------------------------------------ geometry tools
+function nearestPath(wx, wz, filter) {
+  const r = HIT / view.s; let best = null;
+  for (const p of paths) {
+    if (!showFor(p) || (filter && !filter(p))) continue;
+    const b = p.box; if (wx < b[0] - r || wx > b[2] + r || wz < b[1] - r || wz > b[3] + r) continue;
+    for (let i = 1; i < p.pts.length; i++) {
+      const q = segProj([wx, wz], p.pts[i-1], p.pts[i]);
+      if (q.d <= r && (!best || q.d < best.d)) best = { p, i, ...q };
+    }
+  }
+  return best;   // {p, i (segment end index), t, x, z, d}
+}
+function nearestVertex(p, wx, wz, r = HIT / view.s) {
+  let bi = -1, bd = r;
+  p.pts.forEach(([x, z], i) => { const d = Math.hypot(x - wx, z - wz); if (d <= bd) { bd = d; bi = i; } });
+  return bi;
+}
+function snapTarget(wx, wz, exclude) {   // vertex of any road within SNAP px, endpoints first
+  const r = SNAP / view.s; let best = null;
+  for (const p of paths) {
+    if (!showFor(p) || p === exclude) continue;
+    const b = p.box; if (wx < b[0] - r || wx > b[2] + r || wz < b[1] - r || wz > b[3] + r) continue;
+    const n = p.pts.length;
+    for (let i = 0; i < n; i++) {
+      const d = Math.hypot(p.pts[i][0] - wx, p.pts[i][1] - wz) - ((i === 0 || i === n - 1) ? r * 0.5 : 0);
+      if (d <= r && (!best || d < best.d)) best = { p, i, x: p.pts[i][0], z: p.pts[i][1], d, end: i === 0 || i === n - 1 };
+    }
+    if (!best || !best.end) {
+      for (let i = 1; i < n; i++) { const q = segProj([wx, wz], p.pts[i-1], p.pts[i]); if (q.d <= r * 0.6 && (!best || q.d < best.d)) best = { p, i: -1, x: q.x, z: q.z, d: q.d, end: false }; }
+    }
+  }
+  return best;
+}
+function chaikin(pts) {
+  if (pts.length < 3) return pts.map(p => [...p]);
+  let a = pts;
+  for (let k = 0; k < 2; k++) {
+    const o = [a[0]];
+    for (let i = 0; i < a.length - 1; i++) {
+      const p = a[i], q = a[i + 1];
+      o.push([0.75 * p[0] + 0.25 * q[0], 0.75 * p[1] + 0.25 * q[1]], [0.25 * p[0] + 0.75 * q[0], 0.25 * p[1] + 0.75 * q[1]]);
+    }
+    o.push(a[a.length - 1]); a = o;
+  }
+  return resample(a, 2);
+}
+function resample(pts, step) {   // keep shape, roughly one point every `step` metres
+  const o = [pts[0]]; let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    acc += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+    if (acc >= step || i === pts.length - 1) { o.push(pts[i]); acc = 0; }
+  }
+  return o.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
+}
+const r2 = ([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
+
+function setClass(cls) {
+  if (!sel || sel.cls === cls) return;
+  const n = mk(sel.pts.map(p => [...p]), cls); n.dirty = true;
+  doOp([sel], [n], n);
+}
+function deleteSel() { if (sel) { doOp([sel], [], null); say("Road deleted."); } }
+function smoothSel() { if (sel) { const n = mk(chaikin(sel.pts), sel.cls); n.dirty = true; doOp([sel], [n], n); } }
+
+function cutAt(hit) {
+  const p = hit.p, i = hit.i, cut = r2([hit.x, hit.z]);
+  const a = p.pts.slice(0, i).concat([cut]), b = [cut].concat(p.pts.slice(i));
+  const clean = s => s.filter((q, k) => k === 0 || q[0] !== s[k-1][0] || q[1] !== s[k-1][1]);
+  const A = clean(a), B = clean(b);
+  const parts = [A, B].filter(s => s.length >= 2 && len(s) > 0.3).map(s => { const n = mk(s, p.cls); n.dirty = true; return n; });
+  if (parts.length < 2) { say("That's the end of the road: nothing to cut."); return; }
+  doOp([p], parts, null);
+  say("Road cut in two. Select a piece and press Delete to remove it.");
+}
+
+function join(from, to) {   // from = {p, end: 0|1}; to = snap target or plain point
+  const A = from.p;
+  let ptsA = from.end === 0 ? [...A.pts].reverse() : [...A.pts];   // A now ends at the loose end
+  if (to.p && to.end && to.p !== A && to.p.cls === A.cls) {   // same kind of road: make it one road
+    const B = to.p;
+    const ptsB = to.i === 0 ? B.pts : [...B.pts].reverse();       // B starts at the joined end
+    const merged = ptsA.concat(ptsB);
+    const n = mk(dedupe(merged), A.cls); n.dirty = true;
+    doOp([A, B], [n], n);
+    say("Joined the two roads into one.");
+  } else {
+    ptsA = ptsA.concat([r2([to.x, to.z])]);
+    const n = mk(dedupe(ptsA), A.cls); n.dirty = true;
+    doOp([A], [n], n);
+    say(to.p && to.end && to.p.cls !== A.cls ? "Road extended to meet the other road (different road types stay separate roads)." : "Road extended to close the gap.");
+  }
+}
+function dedupe(s) { return s.filter((q, k) => k === 0 || Math.hypot(q[0] - s[k-1][0], q[1] - s[k-1][1]) > 0.01); }
+
+// ------------------------------------------------------------------ gaps
+function findGaps() {
+  const maxGap = 30, touch = 1.5, C = 50;
+  const roads = paths.filter(p => p.cls !== "foot");
+  const grid = new Map();
+  const key = (x, z) => Math.floor(x / C) + "," + Math.floor(z / C);
+  roads.forEach(p => { for (let i = 1; i < p.pts.length; i++) {
+    const a = p.pts[i-1], b = p.pts[i];
+    for (let gx = Math.floor(Math.min(a[0], b[0]) / C); gx <= Math.floor(Math.max(a[0], b[0]) / C); gx++)
+      for (let gz = Math.floor(Math.min(a[1], b[1]) / C); gz <= Math.floor(Math.max(a[1], b[1]) / C); gz++) {
+        const k = gx + "," + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push([p, i]); } } });
+  gaps = [];
+  for (const p of roads) {
+    for (const end of [0, 1]) {
+      const e = end === 0 ? p.pts[0] : p.pts[p.pts.length - 1];
+      let nearest = Infinity, touches = false;
+      const gx = Math.floor(e[0] / C), gz = Math.floor(e[1] / C);
+      for (let dx = -1; dx <= 1 && !touches; dx++) for (let dz = -1; dz <= 1 && !touches; dz++) {
+        for (const [q, i] of grid.get((gx + dx) + "," + (gz + dz)) || []) {
+          if (q === p) continue;
+          const d = segProj(e, q.pts[i-1], q.pts[i]).d;
+          if (d <= touch) { touches = true; break; }
+          if (d < nearest) nearest = d;
+        }
+      }
+      // also its own other end (a loop that doesn't close)
+      if (!touches && nearest <= maxGap) gaps.push({ p, end, x: e[0], z: e[1], d: nearest });
+    }
+  }
+  gaps.sort((a, b) => a.x - b.x || a.z - b.z);
+  $("gapInfo").textContent = gaps.length ? `${gaps.length} loose road ends lie within ${maxGap} m of another road.` : "No loose road ends near another road.";
+  if (gapIdx >= gaps.length) gapIdx = -1;
+  redraw();
+}
+function gotoGap(step) {
+  if (!gaps.length) return;
+  gapIdx = (gapIdx + step + gaps.length) % gaps.length;
+  const g = gaps[gapIdx];
+  view.cx = g.x; view.cz = g.z; view.s = Math.max(view.s, 1.2);
+  setTool("join"); joinFrom = { p: g.p, end: g.end }; sel = g.p;
+  $("gapInfo").textContent = `Gap ${gapIdx + 1} of ${gaps.length}: ${g.d.toFixed(1)} m to the next road. Click where it should join, or press N to skip.`;
+  updateUI(); redraw();
+}
+
+// ------------------------------------------------------------------ UI state
+function setTool(t) {
+  tool = t; draft = null; if (t !== "join") joinFrom = null;
+  document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+  updateUI(); redraw();
+}
+function updateUI() {
+  const hints = {
+    select: sel ? "Drag a point to bend the road · double-click adds a point · Alt+click removes one · Delete removes the road" : "Click a road to select it · drag the map to pan",
+    draw: draft ? "Click to add points · Enter or double-click to finish · Backspace removes the last · Esc cancels" : "Click to start a new road (it snaps to roads it touches)",
+    join: joinFrom ? "Click where this road end should connect (another road end merges them)" : "Click a loose road end (dot) to join it to another road",
+    cut: "Click a road where it should be cut in two",
+  };
+  $("toolhint").textContent = hints[tool];
+  $("selNone").style.display = sel ? "none" : "";
+  $("selInfo").style.display = sel ? "" : "none";
+  if (sel) {
+    $("selCls").value = sel.cls;
+    $("selMeta").textContent = `${len(sel.pts).toFixed(0)} m · ${sel.pts.length} points${sel.orig ? "" : " · changed"}`;
+  }
+  const n = dirtyCount();
+  $("saveBtn").disabled = !n;
+  $("saveBtn").firstChild.textContent = n ? `Save ${n} change${n > 1 ? "s" : ""} ` : "Saved ";
+  $("undoBtn").disabled = !undo.length; $("redoBtn").disabled = !redo.length;
+  $("gapRow").style.display = $("showGaps").checked ? "" : "none";
+  $("bendVal").textContent = $("bend").value + " m";
+  cv.style.cursor = tool === "select" ? (drag && drag.kind === "pan" ? "grabbing" : "default") : "crosshair";
+}
+
+// ------------------------------------------------------------------ drawing
+function tileZoom(t) { return Math.max(0, Math.min(t.maxZoom, Math.ceil(Math.log2(view.s * M.size / 256 * DPR) - 0.3))); }
+function getTile(t, z, x, y) {
+  const url = t.url.replace("{z}", z).replace("{x}", x).replace("{y}", y);
+  let im = tiles.get(url);
+  if (!im) {
+    if (tiles.size > 900) { const first = tiles.keys().next().value; tiles.delete(first); }
+    im = new Image(); im.crossOrigin = "anonymous"; im.onload = redraw; im.onerror = () => { im.failed = true; };
+    im.src = url; tiles.set(url, im);
+  } else { tiles.delete(url); tiles.set(url, im); }
+  return im;
+}
+function drawTiles() {
+  const bg = $("bgSel").value, t = M.tiles[bg];
+  if (!t) return;
+  const z = tileZoom(t), n = 2 ** z, T = M.size / n;
+  const [x0, z1] = toW(0, 0), [x1, z0] = toW(W, H);
+  const tx0 = Math.max(0, Math.floor(x0 / T)), tx1 = Math.min(n - 1, Math.floor(x1 / T));
+  const ty0 = Math.max(0, Math.floor((M.size - z1) / T)), ty1 = Math.min(n - 1, Math.floor((M.size - z0) / T));
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const [sx, sy] = toS(tx * T, M.size - ty * T), sz = T * view.s;
+    const im = getTile(t, z, tx, ty);
+    if (im.complete && im.naturalWidth) { ctx.drawImage(im, sx, sy, sz + 0.5, sz + 0.5); continue; }
+    // stand-in: a parent tile that is already loaded
+    for (let up = 1; up <= z; up++) {
+      const pz = z - up, px = tx >> up, py = ty >> up, f = 2 ** up;
+      const pim = tiles.get(t.url.replace("{z}", pz).replace("{x}", px).replace("{y}", py));
+      if (pim && pim.complete && pim.naturalWidth) {
+        const s = 256 / f; ctx.drawImage(pim, (tx - px * f) * s, (ty - py * f) * s, s, s, sx, sy, sz + 0.5, sz + 0.5); break;
+      }
+    }
+  }
+}
+function tracePath(p, override) {
+  const pts = override || p.pts; let lx = -1e9, ly = -1e9;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = toS(pts[i][0], pts[i][1]);
+    if (i === 0) ctx.moveTo(x, y);
+    else if (Math.abs(x - lx) + Math.abs(y - ly) > 0.8 || i === pts.length - 1) ctx.lineTo(x, y); else continue;
+    lx = x; ly = y;
+  }
+}
+function draw() {
+  needDraw = false;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = "#0b0d10"; ctx.fillRect(0, 0, W, H);
+  if (!M) return;
+  drawTiles();
+  const dim = +$("dim").value / 100;
+  if (dim) { ctx.fillStyle = `rgba(10,12,14,${dim})`; ctx.fillRect(0, 0, W, H); }
+  // map edge
+  const [ex, ey] = toS(0, M.size); ctx.strokeStyle = "#323840"; ctx.lineWidth = 1; ctx.strokeRect(ex, ey, M.size * view.s, M.size * view.s);
+  const [vx0, vz1] = toW(-20, -20), [vx1, vz0] = toW(W + 20, H + 20);
+  const vis = paths.filter(p => showFor(p) && !(p.box[2] < vx0 || p.box[0] > vx1 || p.box[3] < vz0 || p.box[1] > vz1));
+  const zoomW = Math.max(0.6, Math.min(2.2, Math.sqrt(view.s * 4)));
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const dragging = drag && drag.kind === "point" ? drag.path : null;
+  // casing
+  ctx.strokeStyle = "rgba(20,18,14,0.85)";
+  for (const cls of ["dirt", "gravel", "paved", "main"]) {
+    ctx.lineWidth = (WIDTH[cls] + 2) * zoomW; ctx.beginPath();
+    for (const p of vis) if (p.cls === cls) tracePath(p, p === dragging ? drag.pts : null);
+    ctx.stroke();
+  }
+  for (const cls of ["foot", "dirt", "gravel", "paved", "main"]) {
+    ctx.strokeStyle = COLORS[cls]; ctx.lineWidth = WIDTH[cls] * zoomW;
+    ctx.setLineDash(cls === "foot" ? [6, 4] : []);
+    ctx.beginPath();
+    for (const p of vis) if (p.cls === cls && p.orig) tracePath(p);
+    ctx.stroke();
+    // changed but unsaved roads, in their own colour underneath a thin class line
+    ctx.beginPath(); let any = false;
+    for (const p of vis) if (p.cls === cls && !p.orig) { tracePath(p, p === dragging ? drag.pts : null); any = true; }
+    if (any) { ctx.strokeStyle = "#ff5ad2"; ctx.lineWidth = (WIDTH[cls] + 1.5) * zoomW; ctx.stroke(); ctx.strokeStyle = COLORS[cls]; ctx.lineWidth = WIDTH[cls] * zoomW * 0.5; ctx.stroke(); }
+  }
+  ctx.setLineDash([]);
+  // hover + selection
+  if (hover && hover !== sel && showFor(hover)) { ctx.strokeStyle = "rgba(79,209,255,0.55)"; ctx.lineWidth = 6 * zoomW; ctx.beginPath(); tracePath(hover); ctx.stroke(); }
+  if (sel && showFor(sel)) {
+    const pts = sel === dragging ? drag.pts : sel.pts;
+    ctx.strokeStyle = "#4fd1ff"; ctx.lineWidth = 3 * zoomW + 1; ctx.beginPath(); tracePath(sel, pts); ctx.stroke();
+    if (len(sel.pts) / sel.pts.length * view.s > 4 || view.s > 0.9) {
+      ctx.fillStyle = "#0f1114"; ctx.strokeStyle = "#4fd1ff"; ctx.lineWidth = 1.5;
+      let lx = -1e9, ly = -1e9;
+      pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z);
+        if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) return;
+        if (Math.hypot(sx - lx, sy - ly) < 7 && i !== pts.length - 1) return; lx = sx; ly = sy;
+        ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, 7); ctx.fill(); ctx.stroke(); });
+    }
+    for (const e of [pts[0], pts[pts.length - 1]]) { const [sx, sy] = toS(e[0], e[1]); ctx.fillStyle = "#4fd1ff"; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); }
+  }
+  // loose ends in join mode, gaps
+  if (tool === "join" && view.s > 0.25) {
+    ctx.fillStyle = "#e5a830";
+    for (const p of vis) for (const e of [p.pts[0], p.pts[p.pts.length - 1]]) { const [sx, sy] = toS(e[0], e[1]); ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, 7); ctx.fill(); }
+  }
+  if ($("showGaps").checked) {
+    ctx.strokeStyle = "#e0705c"; ctx.lineWidth = 2;
+    gaps.forEach((g, i) => { const [sx, sy] = toS(g.x, g.z); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) return;
+      ctx.beginPath(); ctx.arc(sx, sy, i === gapIdx ? 14 : 9, 0, 7); ctx.stroke(); });
+  }
+  if (joinFrom) {
+    const e = joinFrom.end === 0 ? joinFrom.p.pts[0] : joinFrom.p.pts[joinFrom.p.pts.length - 1];
+    const [sx, sy] = toS(e[0], e[1]);
+    ctx.fillStyle = "#e5a830"; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 7); ctx.fill();
+    const tgt = snapPt || { x: mouse.wx, z: mouse.wz }; const [tx, ty] = toS(tgt.x, tgt.z);
+    ctx.strokeStyle = "#e5a830"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (draft) {
+    const cls = $("newCls").value;
+    ctx.strokeStyle = COLORS[cls]; ctx.lineWidth = WIDTH[cls] * zoomW + 1; ctx.beginPath();
+    draft.forEach(([x, z], i) => { const [sx, sy] = toS(x, z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    const tgt = snapPt || { x: mouse.wx, z: mouse.wz }; const [tx, ty] = toS(tgt.x, tgt.z); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.fillStyle = COLORS[cls]; draft.forEach(([x, z]) => { const [sx, sy] = toS(x, z); ctx.beginPath(); ctx.arc(sx, sy, 3, 0, 7); ctx.fill(); });
+  }
+  if (snapPt && (tool === "draw" || tool === "join" || (drag && drag.kind === "point"))) {
+    const [sx, sy] = toS(snapPt.x, snapPt.z); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, snapPt.end ? 8 : 6, 0, 7); ctx.stroke();
+  }
+  $("hud").textContent = `X ${mouse.wx.toFixed(1)}  Z ${mouse.wz.toFixed(1)}  ·  ${(view.s).toFixed(2)} px/m  ·  ${paths.length} roads`;
+}
+function loop() { if (needDraw) draw(); requestAnimationFrame(loop); }
+
+// ------------------------------------------------------------------ mouse
+function resize() {
+  const r = $("main").getBoundingClientRect(); DPR = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + "px"; cv.style.height = H + "px"; redraw();
+}
+function setMouse(e) {
+  const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+  [mouse.wx, mouse.wz] = toW(mouse.x, mouse.y);
+}
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("mousedown", e => {
+  setMouse(e); if (!M) return;
+  const w = [mouse.wx, mouse.wz];
+  if (e.button === 2 || e.button === 1) { drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: true }; updateUI(); return; }
+  if (tool === "select") {
+    if (sel && showFor(sel)) {
+      const vi = nearestVertex(sel, w[0], w[1]);
+      if (vi >= 0 && e.altKey) {
+        if (sel.pts.length <= 2) { say("A road needs at least two points: use Delete to remove it."); return; }
+        const n = mk(sel.pts.filter((_, i) => i !== vi), sel.cls); n.dirty = true; doOp([sel], [n], n); return;
+      }
+      if (vi >= 0) { drag = { kind: "point", path: sel, i: vi, start: w, pts: sel.pts.map(p => [...p]), arc: arcFrom(sel.pts, vi), moved: false }; return; }
+    }
+    drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: false, click: true };
+    return;
+  }
+  if (tool === "draw") {
+    if (e.detail >= 2) return;   // the dblclick handler finishes
+    const s = e.shiftKey ? null : snapTarget(w[0], w[1]);
+    const pt = r2(s ? [s.x, s.z] : w);
+    if (!draft) draft = [pt]; else if (Math.hypot(pt[0] - draft[draft.length-1][0], pt[1] - draft[draft.length-1][1]) > 0.05) draft.push(pt);
+    updateUI(); redraw(); return;
+  }
+  if (tool === "join") {
+    if (!joinFrom) {
+      const r = SNAP / view.s; let best = null;
+      for (const p of paths) { if (!showFor(p)) continue;
+        [[p.pts[0], 0], [p.pts[p.pts.length - 1], 1]].forEach(([q, end]) => { const d = Math.hypot(q[0] - w[0], q[1] - w[1]); if (d <= r && (!best || d < best.d)) best = { p, end, d }; }); }
+      if (best) { joinFrom = { p: best.p, end: best.end }; sel = best.p; }
+      else { drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: false }; }
+    } else {
+      const s = e.shiftKey ? null : snapTarget(w[0], w[1], joinFrom.p);
+      join(joinFrom, s || { x: w[0], z: w[1] }); joinFrom = null; snapPt = null;
+      if (gapIdx >= 0 && $("showGaps").checked) $("gapInfo").textContent += " Joined. Press N for the next gap.";
+    }
+    updateUI(); redraw(); return;
+  }
+  if (tool === "cut") {
+    const h = nearestPath(w[0], w[1]);
+    if (h) cutAt(h); else drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: false };
+  }
+});
+function arcFrom(pts, i) {   // distance along the road from point i to every point
+  const a = new Array(pts.length); a[i] = 0;
+  for (let k = i + 1; k < pts.length; k++) a[k] = a[k-1] + Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]);
+  for (let k = i - 1; k >= 0; k--) a[k] = a[k+1] + Math.hypot(pts[k][0] - pts[k+1][0], pts[k][1] - pts[k+1][1]);
+  return a;
+}
+window.addEventListener("mousemove", e => {
+  setMouse(e); if (!M) return;
+  if (drag && drag.kind === "pan") {
+    const dx = mouse.x - drag.x, dy = mouse.y - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.moved) { view.cx = drag.cx - dx / view.s; view.cz = drag.cz + dy / view.s; updateUI(); }
+    redraw(); return;
+  }
+  if (drag && drag.kind === "point") {
+    drag.moved = true;
+    const p = drag.path, i = drag.i, R = +$("bend").value, n = p.pts.length;
+    let tx = mouse.wx, tz = mouse.wz; snapPt = null;
+    if ((i === 0 || i === n - 1) && !e.shiftKey) { const s = snapTarget(tx, tz, p); if (s) { snapPt = s; tx = s.x; tz = s.z; } }
+    const dx = tx - drag.start[0] + (drag.start[0] - p.pts[i][0]), dz = tz - drag.start[1] + (drag.start[1] - p.pts[i][1]);
+    drag.pts = p.pts.map(([x, z], k) => {
+      const d = drag.arc[k]; const wgt = k === i ? 1 : (R > 0 && d < R ? 0.5 * (1 + Math.cos(Math.PI * d / R)) : 0);
+      return [x + dx * wgt, z + dz * wgt];
+    });
+    redraw(); return;
+  }
+  const was = hover, wasSnap = snapPt;
+  snapPt = null; hover = null;
+  if (tool === "draw" || (tool === "join" && joinFrom)) { if (!e.shiftKey) snapPt = snapTarget(mouse.wx, mouse.wz, tool === "join" ? joinFrom.p : null); }
+  else if (tool === "select" || tool === "cut") { const h = nearestPath(mouse.wx, mouse.wz); hover = h ? h.p : null; }
+  if (was !== hover || wasSnap || snapPt || draft || joinFrom) redraw();
+  $("hud").textContent = `X ${mouse.wx.toFixed(1)}  Z ${mouse.wz.toFixed(1)}  ·  ${(view.s).toFixed(2)} px/m  ·  ${paths.length} roads`;
+});
+window.addEventListener("mouseup", e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.kind === "point") {
+    snapPt = null;
+    if (d.moved) { const n = mk(d.pts.map(r2), d.path.cls); n.dirty = true; doOp([d.path], [n], n); }
+  } else if (d.kind === "pan" && d.click && !d.moved) {
+    const h = nearestPath(mouse.wx, mouse.wz); sel = h ? h.p : null;
+  }
+  updateUI(); redraw();
+});
+cv.addEventListener("dblclick", e => {
+  setMouse(e);
+  if (tool === "draw") { finishDraft(); return; }
+  if (tool === "select" && sel) {
+    const h = nearestPath(mouse.wx, mouse.wz, p => p === sel);
+    if (h && nearestVertex(sel, mouse.wx, mouse.wz, 4 / view.s) < 0) {
+      const pts = sel.pts.slice(0, h.i).concat([r2([h.x, h.z])], sel.pts.slice(h.i));
+      const n = mk(pts, sel.cls); n.dirty = true; doOp([sel], [n], n); say("Point added: drag it to bend the road.");
+    }
+  }
+});
+cv.addEventListener("wheel", e => {
+  e.preventDefault(); if (!M) return; setMouse(e);
+  const f = Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015));
+  const ns = Math.max(Math.min(W, H) / M.size * 0.3, Math.min(40, view.s * f));
+  const [wx, wz] = [mouse.wx, mouse.wz];
+  view.s = ns; view.cx = wx - (mouse.x - W / 2) / ns; view.cz = wz + (mouse.y - H / 2) / ns;
+  redraw();
+}, { passive: false });
+function finishDraft() {
+  if (!draft) return;
+  if (draft.length >= 2) {
+    const n = mk(draft, $("newCls").value); n.dirty = true; doOp([], [n], n); say("Road added.");
+  }
+  draft = null; updateUI(); redraw();
+}
+
+// ------------------------------------------------------------------ keys
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && !["checkbox", "range"].includes(e.target.type))) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); save(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? redoOp() : undoOp(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); redoOp(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (k === "escape") { draft = null; joinFrom = null; sel = null; updateUI(); redraw(); return; }
+  if (k === "enter") { finishDraft(); return; }
+  if (k === "backspace" && draft) { e.preventDefault(); draft.pop(); if (!draft.length) draft = null; updateUI(); redraw(); return; }
+  if ((k === "delete" || k === "backspace") && sel) { e.preventDefault(); deleteSel(); return; }
+  if (k === "v") setTool("select"); else if (k === "d") setTool("draw"); else if (k === "j") setTool("join"); else if (k === "c") setTool("cut");
+  else if (k === "s") smoothSel(); else if (k === "n") gotoGap(e.shiftKey ? -1 : 1);
+  else if ("12345".includes(k) && sel) setClass(["main", "paved", "gravel", "dirt", "foot"][+k - 1]);
+});
+
+// ------------------------------------------------------------------ panel
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$("mapSel").onchange = () => loadMap($("mapSel").value, true);
+$("bgSel").onchange = redraw; $("dim").oninput = redraw;
+$("showRoads").onchange = $("showFoot").onchange = () => { if (sel && !showFor(sel)) sel = null; updateUI(); redraw(); };
+$("showGaps").onchange = () => { if ($("showGaps").checked) findGaps(); else { gapIdx = -1; $("gapInfo").textContent = ""; } updateUI(); redraw(); };
+$("nextGap").onclick = () => gotoGap(1); $("prevGap").onclick = () => gotoGap(-1);
+$("bend").oninput = updateUI;
+$("selCls").onchange = () => setClass($("selCls").value);
+$("smoothBtn").onclick = smoothSel; $("delBtn").onclick = deleteSel;
+$("undoBtn").onclick = undoOp; $("redoBtn").onclick = redoOp;
+$("saveBtn").onclick = save; $("pubBtn").onclick = publishNow;
+window.addEventListener("resize", resize);
+window.addEventListener("beforeunload", e => { if (dirtyCount()) { e.preventDefault(); e.returnValue = ""; } });
+resize(); requestAnimationFrame(loop);
+init().catch(e => { $("loading").textContent = "Couldn't load the roads: " + e.message; });
+</script>
+</body>
+</html>

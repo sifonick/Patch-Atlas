@@ -18,6 +18,7 @@ What goes where (<id> = the pack's mapId, <key> = --key):
     data/buildings/<id>_buildings.json      -> same path; index.json entry for the map replaced
     data/roads/<id>_smooth.json             -> data/roads/<key>_smooth.json
     data/roads/<id>_footpaths_smooth.json   -> data/roads/<key>_footpaths_smooth.json
+    data/roads/edits/<id>.json              -> merged into data/roads/edits/<key>.json
     data/trees/<id>_trees.json, _bushes     -> data/trees/<key>_trees.json, <key>_bushes.json
     data/trees/<id>/...                     -> data/trees/<key>/...
     data/labels/<id>_labels.json            -> data/labels/<key>_labels.json
@@ -31,6 +32,10 @@ left as it is. The satellite layer is only replaced when the pack's imagery has 
 about as much detail as the map's current satellite tiles, so a pack built from a
 low-resolution source can't blur a map that already has sharp imagery.
 
+Hand road edits (made with the Road Editor, tools/MapExporter/road_editor.py) are kept in
+data/roads/edits/<key>.json and applied to the map's roads after every install, so a
+re-exported map keeps them.
+
 Nothing outside data/ and maps/ is ever written, and every path in the zip is checked.
 Standard library only, so it runs on a plain GitHub Actions runner.
 """
@@ -42,6 +47,13 @@ import re
 import shutil
 import sys
 import zipfile
+
+# road_edits.py lives with the Map Exporter (it is standard library only too)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "MapExporter"))
+try:
+    import road_edits
+except ImportError:  # pragma: no cover - the workflow checks it out
+    road_edits = None
 
 SCHEMA = "PatchAtlasMapPack/1"
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -106,6 +118,8 @@ def rename_path(rel, pid, key):
     p = rel
     if p in ("pack.json", "report.txt"):
         return None
+    if p == f"data/roads/edits/{pid}.json":
+        return f"data/roads/edits/{key}.json"
     if p.startswith("data/buildings/"):
         return p if p.endswith(".json") else None
     for folder in ("data/roads/", "data/trees/", "data/labels/", "data/objects/"):
@@ -318,6 +332,11 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
             for rel, dst, info in plan:
                 full = os.path.join(repo, *dst.split("/"))
                 os.makedirs(os.path.dirname(full), exist_ok=True)
+                if dst == f"data/roads/edits/{key}.json" and road_edits and os.path.exists(full):
+                    # the map's own hand edits stay; the pack's are added to them
+                    extra = json.loads(zf.read(info).decode("utf-8-sig"))
+                    road_edits.save(full, road_edits.merge(road_edits.load(full, key), extra))
+                    continue
                 with zf.open(info) as src, open(full, "wb") as out:
                     shutil.copyfileobj(src, out)
 
@@ -362,6 +381,14 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
             if dst in (f"data/buildings/{bid}_buildings.json", f"data/labels/{key}_labels.json",
                        f"data/roads/{key}_smooth.json", f"data/roads/{key}_footpaths_smooth.json"):
                 relabel_data_file(os.path.join(repo, *dst.split("/")), key, map_name, pid)
+        edits_path = os.path.join(repo, "data", "roads", "edits", f"{key}.json")
+        if has_roads and os.path.exists(edits_path):
+            if road_edits is None:
+                log("WARNING: the map has hand road edits but road_edits.py is missing, so they were not applied")
+            else:
+                road_edits.apply_to_files(road_edits.load(edits_path, key),
+                                          os.path.join(repo, "data", "roads", f"{key}_smooth.json"),
+                                          os.path.join(repo, "data", "roads", f"{key}_footpaths_smooth.json"), log)
         if has_bld and idx is not None:
             keep = []
             for m in idx.get("maps", []):

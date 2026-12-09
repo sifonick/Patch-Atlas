@@ -384,7 +384,8 @@ class App:
         links = tk.Frame(head, bg=NAV)
         links.pack(side="right", padx=14)
         for text, cmd in (("Help", lambda: webbrowser.open(HELP_URL)),
-                          ("patch-atlas.com", lambda: webbrowser.open(SITE_URL))):
+                          ("patch-atlas.com", lambda: webbrowser.open(SITE_URL)),
+                          ("Edit roads…", lambda: self.edit_roads(ask=True))):
             self.button(links, text, cmd, "ghost", 9).pack(side="right")
         if WINDOWS:
             self.button(links, "Add shortcuts", self.make_shortcut, "ghost", 9).pack(side="right")
@@ -520,6 +521,8 @@ class App:
         self.show_zip_btn.configure(pady=6)
         self.show_zip_btn.pack(side="left")
         self.button(rrow, "Open output folder", self.open_out).pack(side="left", padx=(8, 0))
+        self.edit_btn = self.button(rrow, "Fix roads", self.edit_roads)
+        self.edit_btn.pack(side="left", padx=(8, 0))
         self.upload_btn = self.button(rrow, "Upload on Patch Atlas", lambda: webbrowser.open(SITE_URL), "olive")
         self.upload_btn.pack(side="left", padx=(8, 0))
         self.result_upload_hint = self.label(rb, "On the website: Settings > General > Install a map pack, then choose "
@@ -995,6 +998,39 @@ class App:
                 subprocess.Popen(f'explorer /select,"{self.zip_path}"')
             else:
                 self.open_path(Path(self.zip_path).parent)
+
+    # ---------- road editor
+    @staticmethod
+    def has_roads(folder):
+        f = Path(folder)
+        return ((f / "meta.txt").exists() and (f / "pack" / "data" / "roads").is_dir()) or \
+            (f / "pack.json").exists() or (f / "data" / "roads").is_dir()
+
+    def edit_roads(self, ask=False):
+        """Open the Road Editor (road_editor.py) in the browser on this export, or a folder the user picks."""
+        out = Path(self.out.get().strip() or TOOL / "Exports")
+        folder = out / self.world.get().strip().lower()
+        if ask or not self.world.get().strip() or not self.has_roads(folder):
+            picked = filedialog.askdirectory(
+                parent=self.root, title="Choose an export folder (or the Patch Atlas repo) to edit its roads",
+                initialdir=str(folder if folder.is_dir() else out if out.is_dir() else TOOL))
+            if not picked:
+                return
+            folder = Path(picked)
+            if not self.has_roads(folder):
+                messagebox.showwarning(APP, "No roads in that folder.\n\nChoose a finished export folder (it holds "
+                                            "meta.txt and pack), a map pack folder or the Patch Atlas repo.",
+                                       parent=self.root)
+                return
+        py = find_python()
+        if WINDOWS and py[0].lower() == "py":
+            py = ["pyw", "-3"] if shutil.which("pyw") else py
+        try:
+            subprocess.Popen(py + [str(TOOL / "road_editor.py"), str(folder)], cwd=str(TOOL), creationflags=NO_WINDOW)
+        except OSError as e:
+            messagebox.showwarning(APP, f"Couldn't start the Road Editor: {e}", parent=self.root)
+            return
+        self.say(f"Road Editor opening in your browser for {folder}. Save there, then upload the pack as usual.", "me")
 
     def make_shortcut(self):
         """Desktop and Start menu shortcuts with the app's icon and AppUserModelID (see make_shortcuts.ps1)."""
