@@ -15,6 +15,7 @@ Output, inside <export folder>/pack/ and zipped as PatchAtlas-<id>-pack.zip:
     data/buildings/<id>_buildings.json         building footprints (same schema as official maps)
     data/roads/<id>_smooth.json                vehicle roads as world-metre polylines
     data/roads/<id>_footpaths_smooth.json      footpaths and trails, same schema
+    data/roads/<id>_bridges.json               bridges (bridges.py) from the placed bridge objects
     data/trees/<id>_trees.json                 every tree and bush [X, Z, modelId]
     data/trees/<id>/index.json + {x}/{y}.json  the same, in 16 x 16 chunks
     data/labels/<id>_labels.json               place names from the map's config
@@ -53,6 +54,7 @@ from road_joins import join_ends  # noqa: E402
 from road_pieces import build_piece_roads, extend_ends  # noqa: E402
 from road_tidy import tidy  # noqa: E402
 import road_edits  # noqa: E402
+import bridges  # noqa: E402
 from sat_tiles import build_sat_tiles  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
@@ -1209,6 +1211,20 @@ def main():
             roads, road_cls, foot = piece_roads
         else:
             roads, road_cls, foot = build_roads(exp, rules, road_objs, buildings, report)
+        # bridges, from the map's placed bridge objects, drawn on the map beside the roads;
+        # a road piece laid across a bridge (a bridge model fitted crosswise) is dropped
+        bdoc = None
+        if exp.has("objects.done.txt"):
+            bdoc, nb = bridges.build_bridges(objs, roads, map_id, exp.size, road_cls)
+            stubs = set(bridges.cross_stubs(roads, bdoc["bridges"]))
+            if stubs:
+                roads = [p for i, p in enumerate(roads) if i not in stubs]
+                road_cls = [c for i, c in enumerate(road_cls) if i not in stubs] if road_cls else road_cls
+            write_json(os.path.join(out, "data", "roads", f"{map_id}_bridges.json"), bdoc)
+            pack["files"]["bridges"] = f"data/roads/{map_id}_bridges.json"
+            pack["counts"]["bridges"] = len(bdoc["bridges"])
+            report.append(f"Bridges: {nb} bridge pieces -> {len(bdoc['bridges'])} bridges"
+                          + (f"; {len(stubs)} road pieces laid across them taken out." if stubs else "."))
         write_json(os.path.join(out, "data", "roads", f"{map_id}_smooth.json"),
                    roads_json(map_name, exp.size, roads, rules["roadStyle"], road_cls))
         write_json(os.path.join(out, "data", "roads", f"{map_id}_footpaths_smooth.json"),

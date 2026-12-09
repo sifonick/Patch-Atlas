@@ -167,6 +167,24 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 `maps/atlas/tile-manifest.json`. After adding raster tiles, rebuild the blank-tile list
 (`python tools/make-empty-tiles.py`) as described in `maps/atlas/README.md`.
 
+## Bridges
+
+Every bridge in a DayZ map is a placed object (`.../roads/bridges/...`, `.../rail/bridges/...`,
+or a mod's own bridge models), so `bridges.py` lays each one down from its position, heading
+and model size, works out which way it runs (along the road that crosses it, else along its
+long side), and joins pieces laid end to end into one bridge. The pack carries the result as
+`data/roads/<id>_bridges.json`; the website draws it under the roads as the usual map sign
+(pale deck, dark edges, splayed end ticks), and the Road Editor shows it for reference.
+
+The pack builder also drops road pieces that were laid *across* a bridge (a short bar over
+the deck), since the road already runs along it. For a map already on the site:
+
+    python bridges.py ../../data/objects/<key>_objects.json.gz ../../data/roads/<key>_bridges.json \
+        --roads ../../data/roads/<key>_smooth.json --stub-delta ../../data/roads/edits/pending/<key>-bridges.json
+
+The `--stub-delta` file is a Road Editor save that removes those bars; GitHub applies it when pushed.
+Installing an older pack without a bridges file makes one from its objects.
+
 ## Fixing roads by hand (Road Editor)
 
 The roads are generated, so some come out wrong: a gap at a junction, a track that wanders

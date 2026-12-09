@@ -272,6 +272,8 @@ def map_data(t, mid):
     fp = t.foot(mid)
     if fp:
         out["footpaths"]["paths"] = read_json(fp).get("paths") or []
+    bp = os.path.join(t.roads_dir, f"{mid}_bridges.json")   # shown for reference, not edited
+    out["bridges"] = (read_json(bp).get("bridges") or []) if os.path.exists(bp) else []
     return out
 
 

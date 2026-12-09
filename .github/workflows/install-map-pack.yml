@@ -80,6 +80,7 @@ jobs:
             /data/
             /tools/MapPackInstaller/
             /tools/MapExporter/road_edits.py
+            /tools/MapExporter/bridges.py
             /maps/atlas/tile-manifest.json
             /maps/${{ steps.key.outputs.key }}/
             /maps/atlas/tiles/${{ steps.key.outputs.key }}/
