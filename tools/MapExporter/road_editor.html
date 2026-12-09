@@ -193,12 +193,14 @@ function redraw() { needDraw = true; }
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Road-Editor": "1" }, body: JSON.stringify(body) };
   const r = await fetch(path, opt);
-  const j = await r.json();
-  if (!r.ok && j.ok !== false) throw new Error(j.message || r.statusText);
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error(`${r.status} ${r.statusText}`); }
+  if (!r.ok || j.ok === false) throw new Error(j.message || r.statusText);
   return j;
 }
 async function init() {
   const j = await api("/api/maps");
+  if (j.version !== 2) throw new Error("an older Road Editor is still running. Close every Road Editor window (and its Python process in Task Manager), then open it again.");
   maps = j.maps;
   $("folder").textContent = j.folder;
   $("pubRow").style.display = j.mode === "repo" ? "" : "none";
@@ -218,7 +220,7 @@ async function loadMap(id, fit, force) {
   d.roads.paths.forEach((pts, i) => { if (pts.length >= 2) paths.push(mk(pts, d.roads.classes[i] || "paved", true)); });
   d.footpaths.paths.forEach(pts => { if (pts.length >= 2) paths.push(mk(pts, "foot", true)); });
   const was = $("bgSel").value;
-  $("bgSel").innerHTML = d.layers.map(l => `<option value="${l.id}">${l.label}</option>`).join("") + `<option value="none">None</option>`;
+  $("bgSel").innerHTML = (d.layers || []).map(l => `<option value="${l.id}">${l.label}</option>`).join("") + `<option value="none">None</option>`;
   $("bgSel").value = d.layers.some(l => l.id === was) ? was : (d.layers[0] ? d.layers[0].id : "none");
   bgChanged();
   if (keep) view = keep; else { view.cx = view.cz = d.size / 2; view.s = Math.min(W, H) / d.size * 0.95; }

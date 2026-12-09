@@ -1,4 +1,4 @@
-"""Patch Atlas Road Editor: fix a map's roads by hand, in your browser.
+r"""Patch Atlas Road Editor: fix a map's roads by hand, in your browser.
 
     python road_editor.py [FOLDER] [--map ID] [--port 8765] [--no-browser]
 
@@ -29,6 +29,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -44,6 +45,7 @@ sys.path.insert(0, HERE)
 import road_edits  # noqa: E402
 
 PAGE = os.path.join(HERE, "road_editor.html")
+VERSION = 2  # the page checks this, so an older editor still running can't serve a newer page
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,63}$")
 # Pack ids are world names; the website's tile folders use short keys.
 WORLD_KEYS = {"chernarusplus": "chernarus", "enoch": "livonia"}
@@ -351,6 +353,17 @@ def publish(t, mid):
             "log": "\n".join(out)}
 
 
+class Server(ThreadingHTTPServer):
+    # Never share a port with another editor still running (Windows lets two servers bind the
+    # same port with SO_REUSEADDR, and the older one may answer).
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Handler(BaseHTTPRequestHandler):
     target = None
     last_ping = [time.time()]
@@ -387,9 +400,9 @@ class Handler(BaseHTTPRequestHandler):
                 with open(PAGE, "rb") as f:
                     return self.send(200, f.read(), "text/html; charset=utf-8")
             if u.path == "/api/ping":
-                return self.send(200, {"ok": True})
+                return self.send(200, {"ok": True, "version": VERSION})
             if u.path == "/api/maps":
-                return self.send(200, {"mode": t.mode, "folder": t.folder,
+                return self.send(200, {"mode": t.mode, "folder": t.folder, "version": VERSION,
                                        "maps": [map_info(t, m) for m in t.map_ids()]})
             if u.path == "/api/map":
                 return self.send(200, map_data(t, self.map_id(q)))
@@ -502,7 +515,7 @@ def main():
     srv = None
     for port in range(a.port, a.port + 50):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            srv = Server(("127.0.0.1", port), Handler)
             break
         except OSError:
             continue
