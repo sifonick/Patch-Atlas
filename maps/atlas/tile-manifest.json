@@ -244,26 +244,17 @@
       "name": "Sakhal",
       "worldSizeMetres": 15360,
       "alignedBaseImageSize": 15360,
-      "normalizedSourceSize": 16384,
+      "normalizedSourceSize": 15360,
       "tileMatrixWidthAtMaxZoom": 64,
       "layers": {
-        "sat": {
-          "tileTemplate": "tiles/sakhal/sat/{z}/{x}/{y}.jpg",
+        "topo": {
+          "tileTemplate": "tiles/sakhal/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
-        },
-        "paper": {
-          "tileTemplate": "tiles/sakhal/paper/{z}/{x}/{y}.jpg",
-          "format": "image/jpeg",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 6,
-          "tilesPerPyramid": 1365
         },
         "roads": {
           "tileTemplate": "tiles/sakhal/roads/{z}/{x}/{y}.webp",
@@ -282,6 +273,24 @@
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
+        },
+        "sat": {
+          "tileTemplate": "tiles/sakhal/sat/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
+        },
+        "paper": {
+          "tileTemplate": "tiles/sakhal/paper/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 5,
+          "maxZoom": 6,
+          "tilesPerPyramid": 1365
         },
         "labels_major": {
           "tileTemplate": "tiles/sakhal/labels_major/{z}/{x}/{y}.webp",
@@ -319,14 +328,6 @@
           "maxZoom": 6,
           "tilesPerPyramid": 5461
         }
-      },
-      "assets": {
-        "base": "repository root",
-        "roads": "data/roads/sakhal_smooth.json",
-        "trees": "data/trees/sakhal_trees.json",
-        "treeChunks": "data/trees/sakhal/index.json",
-        "buildings": "data/buildings/sakhal_buildings.json",
-        "paper": "maps/sakhal/paper/sakhal-paper.jpg"
       }
     },
     "custommap2": {

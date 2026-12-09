@@ -1,0 +1,428 @@
+{
+  "mapId": "sakhal",
+  "worldSizeMetres": 15360,
+  "coordinates": "[X east, Z north] metres",
+  "tiers": "major = capitals, minor = cities, village, local = everything else (hills, bays, local names)",
+  "labels": [
+    {
+      "name": "Петропавловск-Сахальский",
+      "type": "Capital",
+      "tier": "major",
+      "x": 4749.0,
+      "z": 10695.0
+    },
+    {
+      "name": "Североморск",
+      "type": "City",
+      "tier": "minor",
+      "x": 9544.0,
+      "z": 13656.0
+    },
+    {
+      "name": "Анива",
+      "type": "City",
+      "tier": "minor",
+      "x": 12895.0,
+      "z": 7273.0
+    },
+    {
+      "name": "Ногово",
+      "type": "City",
+      "tier": "minor",
+      "x": 7814.0,
+      "z": 7949.0
+    },
+    {
+      "name": "Болотное",
+      "type": "Village",
+      "tier": "village",
+      "x": 5040.0,
+      "z": 8667.0
+    },
+    {
+      "name": "Дудино",
+      "type": "Village",
+      "tier": "village",
+      "x": 6233.0,
+      "z": 7245.0
+    },
+    {
+      "name": "Тихое",
+      "type": "Local",
+      "tier": "local",
+      "x": 6260.0,
+      "z": 8669.0
+    },
+    {
+      "name": "Таранай",
+      "type": "Local",
+      "tier": "local",
+      "x": 9706.0,
+      "z": 6584.0
+    },
+    {
+      "name": "Южное",
+      "type": "Village",
+      "tier": "village",
+      "x": 10972.0,
+      "z": 6323.0
+    },
+    {
+      "name": "Долиновка",
+      "type": "Local",
+      "tier": "local",
+      "x": 9831.0,
+      "z": 9835.0
+    },
+    {
+      "name": "Горячево",
+      "type": "Local",
+      "tier": "local",
+      "x": 8774.0,
+      "z": 10059.0
+    },
+    {
+      "name": "Ясная Поляна",
+      "type": "Local",
+      "tier": "local",
+      "x": 8116.0,
+      "z": 9191.0
+    },
+    {
+      "name": "Лесогоровка",
+      "type": "Village",
+      "tier": "village",
+      "x": 10969.0,
+      "z": 9695.0
+    },
+    {
+      "name": "Сахалаг",
+      "type": "Village",
+      "tier": "village",
+      "x": 12163.0,
+      "z": 9698.0
+    },
+    {
+      "name": "Итуруп",
+      "type": "Local",
+      "tier": "local",
+      "x": 10371.0,
+      "z": 10700.0
+    },
+    {
+      "name": "Восток",
+      "type": "Village",
+      "tier": "village",
+      "x": 13910.0,
+      "z": 8337.0
+    },
+    {
+      "name": "Шумное",
+      "type": "Village",
+      "tier": "village",
+      "x": 14383.0,
+      "z": 8842.0
+    },
+    {
+      "name": "Байково",
+      "type": "Village",
+      "tier": "village",
+      "x": 14571.0,
+      "z": 9794.0
+    },
+    {
+      "name": "Матросово",
+      "type": "Village",
+      "tier": "village",
+      "x": 14233.0,
+      "z": 11586.0
+    },
+    {
+      "name": "Рудногорск",
+      "type": "City",
+      "tier": "minor",
+      "x": 13587.0,
+      "z": 12152.0
+    },
+    {
+      "name": "Рыбное",
+      "type": "Village",
+      "tier": "village",
+      "x": 12471.0,
+      "z": 12667.0
+    },
+    {
+      "name": "Подгорное",
+      "type": "Village",
+      "tier": "village",
+      "x": 10985.0,
+      "z": 13209.0
+    },
+    {
+      "name": "Орлово",
+      "type": "Village",
+      "tier": "village",
+      "x": 10373.0,
+      "z": 13348.0
+    },
+    {
+      "name": "Туманово",
+      "type": "Village",
+      "tier": "village",
+      "x": 8417.0,
+      "z": 13646.0
+    },
+    {
+      "name": "Эвай",
+      "type": "Village",
+      "tier": "village",
+      "x": 7954.0,
+      "z": 13512.0
+    },
+    {
+      "name": "Ясноморск",
+      "type": "Village",
+      "tier": "village",
+      "x": 6951.0,
+      "z": 13331.0
+    },
+    {
+      "name": "Советское",
+      "type": "Village",
+      "tier": "village",
+      "x": 6413.0,
+      "z": 12783.0
+    },
+    {
+      "name": "Жупаново",
+      "type": "Village",
+      "tier": "village",
+      "x": 5741.0,
+      "z": 12516.0
+    },
+    {
+      "name": "Высокое",
+      "type": "Village",
+      "tier": "village",
+      "x": 11186.2,
+      "z": 7965.84
+    },
+    {
+      "name": "Пик Волчий",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8196.0,
+      "z": 11668.0
+    },
+    {
+      "name": "Сторож",
+      "type": "Hill",
+      "tier": "local",
+      "x": 8776.0,
+      "z": 12791.0
+    },
+    {
+      "name": "Oдинокий вулкан",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10029.0,
+      "z": 12087.0
+    },
+    {
+      "name": "Острый",
+      "type": "Hill",
+      "tier": "local",
+      "x": 11546.0,
+      "z": 11669.0
+    },
+    {
+      "name": "Тупой",
+      "type": "Hill",
+      "tier": "local",
+      "x": 11898.0,
+      "z": 11267.0
+    },
+    {
+      "name": "Ледяной гребень",
+      "type": "Hill",
+      "tier": "local",
+      "x": 10756.0,
+      "z": 8669.0
+    },
+    {
+      "name": "Тройка",
+      "type": "Hill",
+      "tier": "local",
+      "x": 9016.0,
+      "z": 9268.0
+    },
+    {
+      "name": "Пик Восточный",
+      "type": "Hill",
+      "tier": "local",
+      "x": 12835.0,
+      "z": 9418.0
+    },
+    {
+      "name": "Звездный никель",
+      "type": "Local",
+      "tier": "local",
+      "x": 12033.0,
+      "z": 10323.0
+    },
+    {
+      "name": "Сахалская ГеоЭС",
+      "type": "Local",
+      "tier": "local",
+      "x": 8407.0,
+      "z": 10204.0
+    },
+    {
+      "name": "Тунгар",
+      "type": "Local",
+      "tier": "local",
+      "x": 12630.0,
+      "z": 14135.0
+    },
+    {
+      "name": "Ушки",
+      "type": "Local",
+      "tier": "local",
+      "x": 10817.0,
+      "z": 14631.0
+    },
+    {
+      "name": "Спутник",
+      "type": "Local",
+      "tier": "local",
+      "x": 7786.0,
+      "z": 14802.0
+    },
+    {
+      "name": "Утёс",
+      "type": "Local",
+      "tier": "local",
+      "x": 5453.0,
+      "z": 14535.0
+    },
+    {
+      "name": "Точка",
+      "type": "Local",
+      "tier": "local",
+      "x": 3755.0,
+      "z": 14402.0
+    },
+    {
+      "name": "Черепаха",
+      "type": "Local",
+      "tier": "local",
+      "x": 835.0,
+      "z": 11285.0
+    },
+    {
+      "name": "Урuп",
+      "type": "Local",
+      "tier": "local",
+      "x": 1537.0,
+      "z": 891.0
+    },
+    {
+      "name": "Мрак",
+      "type": "Local",
+      "tier": "local",
+      "x": 8443.0,
+      "z": 1328.0
+    },
+    {
+      "name": "Солиско",
+      "type": "Local",
+      "tier": "local",
+      "x": 12653.0,
+      "z": 2121.0
+    },
+    {
+      "name": "Елизаровo",
+      "type": "Local",
+      "tier": "local",
+      "x": 13492.0,
+      "z": 5178.0
+    },
+    {
+      "name": "Сломанный",
+      "type": "Local",
+      "tier": "local",
+      "x": 6313.0,
+      "z": 6454.0
+    },
+    {
+      "name": "Утичий",
+      "type": "Local",
+      "tier": "local",
+      "x": 8628.0,
+      "z": 5146.0
+    },
+    {
+      "name": "Кетой",
+      "type": "Local",
+      "tier": "local",
+      "x": 5755.0,
+      "z": 2066.0
+    },
+    {
+      "name": "Ракетная бухта",
+      "type": "Marine",
+      "tier": "local",
+      "x": 4396.0,
+      "z": 7269.0
+    },
+    {
+      "name": "Бурукан",
+      "type": "City",
+      "tier": "minor",
+      "x": 2706.0,
+      "z": 6540.0
+    },
+    {
+      "name": "Шантар",
+      "type": "Village",
+      "tier": "village",
+      "x": 2278.0,
+      "z": 3413.0
+    },
+    {
+      "name": "Тугур",
+      "type": "Local",
+      "tier": "local",
+      "x": 1738.0,
+      "z": 6131.0
+    },
+    {
+      "name": "Неран",
+      "type": "Local",
+      "tier": "local",
+      "x": 2666.0,
+      "z": 9297.0
+    },
+    {
+      "name": "Кекра",
+      "type": "Local",
+      "tier": "local",
+      "x": 7188.0,
+      "z": 4235.0
+    },
+    {
+      "name": "Аян",
+      "type": "Local",
+      "tier": "local",
+      "x": 1243.0,
+      "z": 3022.0
+    },
+    {
+      "name": "Черный Мыс",
+      "type": "Local",
+      "tier": "local",
+      "x": 5084.0,
+      "z": 3592.0
+    }
+  ]
+}
