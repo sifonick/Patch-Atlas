@@ -2,13 +2,6 @@
   "source": "DayZ in-game world exports",
   "maps": [
     {
-      "mapId": "enoch",
-      "mapName": "Livonia",
-      "worldSizeMetres": 12800,
-      "count": 4556,
-      "file": "enoch_buildings.json"
-    },
-    {
       "mapId": "sakhal",
       "mapName": "Sakhal",
       "worldSizeMetres": 15360,
@@ -42,6 +35,13 @@
       "worldSizeMetres": 15360,
       "count": 9292,
       "file": "chernarusplus_buildings.json"
+    },
+    {
+      "mapId": "livonia",
+      "mapName": "Livonia",
+      "worldSizeMetres": 12800,
+      "count": 4555,
+      "file": "enoch_buildings.json"
     }
   ]
 }

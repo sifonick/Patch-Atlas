@@ -108,27 +108,18 @@
     "livonia": {
       "name": "Livonia",
       "worldSizeMetres": 12800,
-      "alignedBaseImageSize": 15360,
-      "normalizedSourceSize": 16384,
+      "alignedBaseImageSize": 12800,
+      "normalizedSourceSize": 12800,
       "tileMatrixWidthAtMaxZoom": 64,
       "layers": {
-        "sat": {
-          "tileTemplate": "tiles/livonia/sat/{z}/{x}/{y}.jpg",
+        "topo": {
+          "tileTemplate": "tiles/livonia/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
-        },
-        "paper": {
-          "tileTemplate": "tiles/livonia/paper/{z}/{x}/{y}.jpg",
-          "format": "image/jpeg",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 5,
-          "maxZoom": 6,
-          "tilesPerPyramid": 1365
         },
         "roads": {
           "tileTemplate": "tiles/livonia/roads/{z}/{x}/{y}.webp",
@@ -147,6 +138,24 @@
           "maxNativeZoom": 6,
           "maxZoom": 6,
           "tilesPerPyramid": 5461
+        },
+        "sat": {
+          "tileTemplate": "tiles/livonia/sat/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461
+        },
+        "paper": {
+          "tileTemplate": "tiles/livonia/paper/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 5,
+          "maxZoom": 6,
+          "tilesPerPyramid": 1365
         },
         "labels_major": {
           "tileTemplate": "tiles/livonia/labels_major/{z}/{x}/{y}.webp",
@@ -184,14 +193,6 @@
           "maxZoom": 6,
           "tilesPerPyramid": 5461
         }
-      },
-      "assets": {
-        "base": "repository root",
-        "roads": "data/roads/livonia_smooth.json",
-        "trees": "data/trees/livonia_trees.json",
-        "treeChunks": "data/trees/livonia/index.json",
-        "buildings": "data/buildings/enoch_buildings.json",
-        "paper": "maps/livonia/paper/livonia-paper.jpg"
       }
     },
     "nasdara": {
