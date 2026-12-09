@@ -142,6 +142,14 @@
       </select>
     </div>
 
+    <h2>Auto-fix</h2>
+    <div class="row"><label>Strength</label><input type="range" id="afStr" min="0" max="100" value="50">
+      <span id="afVal" style="flex:0 0 44px;text-align:right">50</span></div>
+    <div class="hint" id="afHint"></div>
+    <div class="row"><label>Fix</label>
+      <select id="afArea"><option value="view">What's on screen</option><option value="map">The whole map</option><option value="sel">The selected road</option></select></div>
+    <div class="row"><button id="afBtn">Auto-fix roads</button></div>
+
     <h2>Selected road</h2>
     <div id="selbox"><div class="hint" id="selNone">Click a road to select it.</div>
       <div id="selInfo" style="display:none">
@@ -198,6 +206,7 @@
       <div>Cancel <kbd>Esc</kbd></div>
       <div>No snapping <kbd>hold Shift</kbd></div>
       <div>Undo / redo <kbd>Ctrl+Z / Ctrl+Y</kbd></div>
+      <div>Auto-fix what's on screen <kbd>F</kbd></div>
     </div>
     <h2>Colours</h2>
     <div class="legend">
@@ -617,6 +626,179 @@ function gotoGap(step) {
   updateUI(); redraw();
 }
 
+// ------------------------------------------------------------------ auto-fix
+// Tidies traced roads the way they are usually fixed by hand: takes out scraps, rungs between
+// two parallel roads (motorway carriageways) and bars laid across bridges, optionally short
+// spurs, then joins pieces that simply continue each other and smooths sharp kinks.
+// roads: [{pts, cls}], bridges: [{pts, w, k}], strength 0..1. Junctions and road ends stay put.
+// Returns {remove: [indices], add: [{pts, cls, from: [indices]}], counts}.
+function autoFix(roads, bridges, strength, opt = {}) {
+  const s = Math.max(0, Math.min(1, strength)), inScope = opt.inScope || (() => true);
+  const TOUCH = 2.0, JOIN = 1.5 + 2.5 * s;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const lenOf = p => { let L = 0; for (let i = 1; i < p.length; i++) L += dist(p[i], p[i - 1]); return L; };
+  const segD = (p, a, b) => { const vx = b[0] - a[0], vz = b[1] - a[1], L = vx * vx + vz * vz;
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / L)) : 0;
+    return { d: Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vz), t }; };
+  const ang = (u, v) => { const lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]); if (!lu || !lv) return 0;
+    return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))) * 180 / Math.PI; };
+  const C = 40, grid = new Map(), key = (x, z) => Math.floor(x / C) + "," + Math.floor(z / C);
+  roads.forEach((r, ri) => { for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i];
+    for (let gx = Math.floor(Math.min(a[0], b[0]) / C); gx <= Math.floor(Math.max(a[0], b[0]) / C); gx++)
+      for (let gz = Math.floor(Math.min(a[1], b[1]) / C); gz <= Math.floor(Math.max(a[1], b[1]) / C); gz++) {
+        const k = gx + "," + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push([ri, i]); } } });
+  const gone = new Set(), why = {};
+  // roads (other than `self`) within r of point p: [{ri, i, d, dir}]
+  function near(p, r, self) {
+    const out = new Map(), gx = Math.floor(p[0] / C), gz = Math.floor(p[1] / C);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const [ri, i] of grid.get((gx + dx) + "," + (gz + dz)) || []) {
+      if (ri === self || gone.has(ri)) continue;
+      const a = roads[ri].pts[i - 1], b = roads[ri].pts[i], q = segD(p, a, b);
+      if (q.d <= r && (!out.has(ri) || q.d < out.get(ri).d)) out.set(ri, { ri, i, d: q.d, dir: [b[0] - a[0], b[1] - a[1]] });
+    }
+    return [...out.values()];
+  }
+  const counts = { scraps: 0, rungs: 0, bridgeBars: 0, spurs: 0, joined: 0, smoothed: 0 };
+  const cand = roads.map((r, i) => i).filter(i => roads[i].pts.length >= 2 && inScope(roads[i]));
+  const L = roads.map(r => lenOf(r.pts));
+  const dirAt = (p, end) => { const n = p.length; return end ? [p[n - 1][0] - p[Math.max(0, n - 3)][0], p[n - 1][1] - p[Math.max(0, n - 3)][1]] : [p[0][0] - p[Math.min(n - 1, 2)][0], p[0][1] - p[Math.min(n - 1, 2)][1]]; };
+  // 1. scraps: short pieces touching nothing
+  const scrapLen = 4 + 26 * s;
+  for (const i of cand) { const p = roads[i].pts;
+    if (L[i] < scrapLen && !near(p[0], TOUCH, i).length && !near(p[p.length - 1], TOUCH, i).length) { gone.add(i); why[i] = 'scrap'; counts.scraps++; } }
+  // 2. bars across bridges (always: they are never right)
+  for (const i of cand) { if (gone.has(i)) continue; const p = roads[i].pts;
+    for (const b of bridges || []) { if (b.k === "rail" || L[i] > b.w + 5) continue; const q = b.pts;
+      const on = p.every(pt => { let m = 1e9; for (let k = 1; k < q.length; k++) m = Math.min(m, segD(pt, q[k - 1], q[k]).d); return m <= b.w / 2 + 1; });
+      if (!on) continue;
+      let k0 = 1, m = 1e9; for (let k = 1; k < q.length; k++) { const d = segD(p[0], q[k - 1], q[k]).d; if (d < m) { m = d; k0 = k; } }
+      const a = ang([p[p.length - 1][0] - p[0][0], p[p.length - 1][1] - p[0][1]], [q[k0][0] - q[k0 - 1][0], q[k0][1] - q[k0 - 1][1]]);
+      if (a > 60 && a < 120) { gone.add(i); why[i] = 'bridge'; counts.bridgeBars++; break; } } }
+  // 3. rungs: a short piece from one road across to a parallel one (between carriageways)
+  if (s > 0) { const rungLen = 25 + 40 * s;
+    for (const i of cand) { if (gone.has(i) || L[i] > rungLen) continue; const p = roads[i].pts;
+      const A = near(p[0], TOUCH + 1, i), B = near(p[p.length - 1], TOUCH + 1, i); if (!A.length || !B.length) continue;
+      const v = [p[p.length - 1][0] - p[0][0], p[p.length - 1][1] - p[0][1]];
+      // a link between two parallel roads of its own type is usually a real road (fields, town streets):
+      // only taken out when it is a different type from both, or lies on a bridge, or when pushed hard
+      const onBridge = (bridges || []).some(b => p.every(pt => { let m = 1e9; for (let k = 1; k < b.pts.length; k++) m = Math.min(m, segD(pt, b.pts[k - 1], b.pts[k]).d); return m <= b.w / 2 + 2; }));
+      const ok = A.some(a => B.some(b => { if (a.ri === b.ri) return false;
+        if (!onBridge && s < 0.75 && (roads[a.ri].cls === roads[i].cls || roads[b.ri].cls === roads[i].cls)) return false;
+        const par = ang(a.dir, b.dir); if (!(par < 20 || par > 160)) return false;   // the two roads run side by side
+        const cr = ang(v, a.dir); return cr > 50 && cr < 130; }));                    // and this piece crosses between them
+      if (ok) { gone.add(i); why[i] = 'rung'; counts.rungs++; } } }
+  // 4. spurs: short dead ends branching off a road (only when pushed hard: some are real)
+  if (s >= 0.5) { const spurLen = 10 + 40 * (s - 0.5) / 0.5;
+    for (const i of cand) { if (gone.has(i) || L[i] > spurLen) continue; const p = roads[i].pts;
+      const A = near(p[0], TOUCH, i), B = near(p[p.length - 1], TOUCH, i);
+      if ((A.length > 0) === (B.length > 0)) continue;
+      const at = A.length ? A : B, out = A.length ? dirAt(p, false) : dirAt(p, true);
+      // a spur leaves its road at an angle; a piece carrying straight on is a road that just ends
+      if (at.some(a => { const x = ang(out, a.dir); return x > 25 && x < 155; })) { gone.add(i); why[i] = 'spur'; counts.spurs++; } } }
+  // 5. join pieces that simply continue each other (a point where exactly two ends meet, same type)
+  const keep = roads.map((r, i) => i).filter(i => !gone.has(i) && roads[i].pts.length >= 2);
+  const ends = [];   // {ri, end, p}
+  for (const i of keep) { const p = roads[i].pts; ends.push({ ri: i, end: 0, p: p[0] }, { ri: i, end: 1, p: p[p.length - 1] }); }
+  const eg = new Map(); ends.forEach((e, k) => { const kk = key(e.p[0], e.p[1]); if (!eg.has(kk)) eg.set(kk, []); eg.get(kk).push(k); });
+  const endsNear = (p, r) => { const out = [], gx = Math.floor(p[0] / C), gz = Math.floor(p[1] / C);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const k of eg.get((gx + dx) + "," + (gz + dz)) || []) if (dist(ends[k].p, p) <= r) out.push(k); return out; };
+  const chains = new Map(keep.map(i => [i, { pts: roads[i].pts.map(q => [...q]), cls: roads[i].cls, from: [i] }]));
+  const owner = new Map(keep.map(i => [i, i]));   // original road -> chain id it now belongs to
+  const root = i => { while (owner.get(i) !== i) i = owner.get(i); return i; };
+  if (s > 0) for (const e of ends) {
+    if (!inScope(roads[e.ri])) continue;
+    const here = endsNear(e.p, JOIN); if (here.length !== 2) continue;           // a plain continuation, not a junction
+    const o = ends[here[0]] === e ? ends[here[1]] : ends[here[0]];
+    if (o.ri === e.ri || roads[o.ri].cls !== roads[e.ri].cls || !inScope(roads[o.ri])) continue;
+    if (near(e.p, TOUCH, e.ri).some(n => n.ri !== o.ri)) continue;             // another road meets here: a junction
+    const ra = root(e.ri), rb = root(o.ri); if (ra === rb) continue;
+    const A = chains.get(ra), B = chains.get(rb);
+    // orient: A must end at this point, B must start at it
+    let pa = A.pts, pb = B.pts;
+    if (dist(pa[0], e.p) < dist(pa[pa.length - 1], e.p)) pa = pa.slice().reverse();
+    if (dist(pb[pb.length - 1], o.p) < dist(pb[0], o.p)) pb = pb.slice().reverse();
+    if (dist(pa[pa.length - 1], pb[0]) > JOIN) continue;                          // already joined on another side
+    if (ang(dirAt(pa, true), [pb[Math.min(pb.length - 1, 2)][0] - pb[0][0], pb[Math.min(pb.length - 1, 2)][1] - pb[0][1]]) > 60) continue;
+    const mid = [(pa[pa.length - 1][0] + pb[0][0]) / 2, (pa[pa.length - 1][1] + pb[0][1]) / 2];
+    A.pts = pa.slice(0, -1).concat([mid], pb.slice(1)); A.from = A.from.concat(B.from);
+    chains.delete(rb); owner.set(rb, ra); counts.joined++;
+  }
+  // 6. smooth sharp kinks, keeping ends and the points other roads meet
+  const add = [];
+  const pinned = (p, self) => near(p, TOUCH, -1).some(n => root(n.ri) !== self);   // another road meets or crosses here
+  for (const [id, ch] of chains) {
+    let pts = ch.pts; const changedByJoin = ch.from.length > 1;
+    if (s > 0 && inScope(roads[id])) {
+      const orig = pts.map(q => [...q]);
+      // drop spikes (the line doubles back on itself)
+      pts = pts.filter((q, i) => i === 0 || i === pts.length - 1 ||
+        ang([q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]], [pts[i + 1][0] - q[0], pts[i + 1][1] - q[1]]) < 150);
+      // straighten wobbles and round off kinks, between the points that must stay (ends, junctions):
+      // drop the wiggles smaller than `eps` metres (Douglas-Peucker), then round the corners left
+      const pin = pts.map((q, i) => i === 0 || i === pts.length - 1 || pinned(q, id));
+      const eps = 0.4 + 3.6 * s;
+      const rdp = (a) => { if (a.length < 3) return a; let m = -1, mi = 0;
+        for (let i = 1; i < a.length - 1; i++) { const d = segD(a[i], a[0], a[a.length - 1]).d; if (d > m) { m = d; mi = i; } }
+        return m <= eps ? [a[0], a[a.length - 1]] : rdp(a.slice(0, mi + 1)).slice(0, -1).concat(rdp(a.slice(mi))); };
+      const cut = 2 + 6 * s;   // how far back from a corner the rounding starts, at most
+      const round = (a) => { for (let k = 0; k < 2 && a.length >= 3; k++) { const o = [a[0]];
+          for (let i = 0; i < a.length - 1; i++) { const p0 = a[i], p1 = a[i + 1], d = dist(p0, p1), f = d ? Math.min(0.25, cut / d) : 0;
+            if (i > 0) o.push([p0[0] + f * (p1[0] - p0[0]), p0[1] + f * (p1[1] - p0[1])]);
+            if (i < a.length - 2) o.push([p1[0] - f * (p1[0] - p0[0]), p1[1] - f * (p1[1] - p0[1])]); }
+          o.push(a[a.length - 1]); a = o; } return a; };
+      let out = [pts[0]], start = 0;
+      for (let i = 1; i < pts.length; i++) if (pin[i]) { const piece = round(rdp(pts.slice(start, i + 1))); out = out.concat(piece.slice(1)); start = i; }
+      // keep roughly the old point spacing (2 m) so later hand edits bend smoothly
+      const dense = [out[0]];
+      for (let i = 1; i < out.length; i++) { const d = dist(out[i], out[i - 1]), n = Math.max(1, Math.round(d / 2));
+        for (let k = 1; k <= n; k++) dense.push([out[i - 1][0] + (out[i][0] - out[i - 1][0]) * k / n, out[i - 1][1] + (out[i][1] - out[i - 1][1]) * k / n]); }
+      // a road that hardly moved is left alone (no edit for nothing)
+      let dev = 0; for (const q of orig) { let m = 1e9; for (let k = 1; k < dense.length; k++) m = Math.min(m, segD(q, dense[k - 1], dense[k]).d); dev = Math.max(dev, m); }
+      pts = dev > 1 - 0.7 * s ? dense : orig;
+      pts = pts.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
+      const moved = pts !== orig && (pts.length !== orig.length || pts.some((q, i) => dist(q, orig[i]) > 0.05));
+      if (moved) counts.smoothed++;
+      if (moved || changedByJoin) add.push({ pts, cls: ch.cls, from: ch.from });
+    } else if (changedByJoin) add.push({ pts, cls: ch.cls, from: ch.from });
+  }
+  const remove = [...gone].concat(...add.map(a => a.from));
+  return { remove: [...new Set(remove)], add, counts, why };
+}
+
+function afHint() {
+  const v = +$("afStr").value, s = v / 100;
+  $("afVal").textContent = v;
+  $("afHint").textContent = v === 0 ? "Only takes out road bits laid across bridges and stray scraps."
+    : v < 50 ? "Takes out bits across bridges, scraps and bars between motorway carriageways; joins pieces that carry on into one road; straightens small wobbles."
+    : v < 75 ? "As gentler, plus short dead-end spurs, and straightens more."
+    : "Pushes hard: also links between parallel roads of the same type and longer spurs, and straightens up to " + (0.4 + 3.6 * s).toFixed(1) + " m wiggles. Check the result.";
+}
+function runAutoFix() {
+  if (!M) return;
+  const area = $("afArea").value, s = +$("afStr").value / 100;
+  if (area === "sel" && !sel) { say("Select a road first, or choose another area to fix.", "bad"); return; }
+  const [vx0, vz1] = toW(0, 0), [vx1, vz0] = toW(W, H);
+  const list = paths.filter(p => p.cls !== "foot" && showFor(p));
+  const roads = list.map(p => ({ pts: p.pts, cls: p.cls, ref: p }));
+  const inScope = area === "map" ? () => true : area === "sel" ? r => r.ref === sel
+    : r => !(r.ref.box[2] < vx0 || r.ref.box[0] > vx1 || r.ref.box[3] < vz0 || r.ref.box[1] > vz1);
+  const br = bridgesL.map(b => ({ pts: b.pts, w: b.w, k: b.k }));
+  say("Auto-fixing…");
+  setTimeout(() => {
+    const r = autoFix(roads, br, s, { inScope });
+    if (!r.remove.length && !r.add.length) { say("Auto-fix found nothing to change here."); return; }
+    const add = r.add.map(a => { const n = mk(a.pts, a.cls); n.dirty = true; return n; });
+    doOp(r.remove.map(i => list[i]), add, area === "sel" && add.length === 1 ? add[0] : null);
+    const c = r.counts, parts = [];
+    if (c.bridgeBars) parts.push(`${c.bridgeBars} bits across bridges`);
+    if (c.scraps) parts.push(`${c.scraps} scraps`);
+    if (c.rungs) parts.push(`${c.rungs} bars between roads`);
+    if (c.spurs) parts.push(`${c.spurs} short spurs`);
+    const took = parts.length ? "Took out " + parts.join(", ") + ". " : "";
+    say(`Auto-fix: ${took}${c.joined ? `Joined ${c.joined} pieces into longer roads. ` : ""}${c.smoothed ? `Straightened ${c.smoothed} roads. ` : ""}Changes are pink: Undo takes them all back.`, "good");
+  }, 30);
+}
+
 // ------------------------------------------------------------------ UI state
 function setTool(t) {
   tool = t; draft = null; if (t !== "join") joinFrom = null;
@@ -672,7 +854,7 @@ function mobileBar() {
       + '<button data-act="smooth" class="wide2">Smooth</button><button data-act="del" class="wide2">Delete</button>'
       + chips(sel.cls);
   } else if (tool === "select") {
-    h = '<button data-act="gap">Next gap ▶</button>';
+    h = '<button data-act="autofix">✦ Auto-fix screen</button><button data-act="gap">Next gap ▶</button>';
   } else if (tool === "draw") {
     h = chips($("newCls").value)
       + `<button data-act="back" ${draft ? "" : "disabled"}>⌫ Last point</button>`
@@ -691,6 +873,7 @@ function mobileAct(b) {
   if (a === "cls") { if (tool === "draw") $("newCls").value = b.dataset.cls; else setClass(b.dataset.cls); }
   else if (a === "pmode") pmode = b.dataset.m;
   else if (a === "smooth") smoothSel();
+  else if (a === "autofix") { $("afArea").value = "view"; runAutoFix(); return; }
   else if (a === "del") deleteSel();
   else if (a === "desel") { sel = null; pmode = "move"; }
   else if (a === "back") { if (draft) { draft.pop(); if (!draft.length) draft = null; } }
@@ -1114,6 +1297,7 @@ window.addEventListener("keydown", e => {
   if ((k === "delete" || k === "backspace") && sel) { e.preventDefault(); deleteSel(); return; }
   if (k === "v") setTool("select"); else if (k === "d") setTool("draw"); else if (k === "j") setTool("join"); else if (k === "c") setTool("cut");
   else if (k === "s") smoothSel(); else if (k === "n") gotoGap(e.shiftKey ? -1 : 1);
+  else if (k === "f") { $("afArea").value = "view"; runAutoFix(); }
   else if ("12345".includes(k) && sel) setClass(["main", "paved", "gravel", "dirt", "foot"][+k - 1]);
 });
 
@@ -1126,6 +1310,7 @@ $("showRoads").onchange = $("showFoot").onchange = () => { if (sel && !showFor(s
 $("showGaps").onchange = () => { if ($("showGaps").checked) findGaps(); else { gapIdx = -1; $("gapInfo").textContent = ""; } updateUI(); redraw(); };
 $("nextGap").onclick = () => gotoGap(1); $("prevGap").onclick = () => gotoGap(-1);
 $("bend").oninput = updateUI;
+$("afStr").oninput = afHint; $("afBtn").onclick = runAutoFix; afHint();
 $("selCls").onchange = () => setClass($("selCls").value);
 $("smoothBtn").onclick = smoothSel; $("delBtn").onclick = deleteSel;
 $("undoBtn").onclick = undoOp; $("redoBtn").onclick = redoOp;
