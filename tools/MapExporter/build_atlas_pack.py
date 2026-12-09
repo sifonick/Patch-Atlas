@@ -1215,7 +1215,7 @@ def main():
         # a road piece laid across a bridge (a bridge model fitted crosswise) is dropped
         bdoc = None
         if exp.has("objects.done.txt"):
-            bdoc, nb = bridges.build_bridges(objs, roads, map_id, exp.size)
+            bdoc, nb = bridges.build_bridges(objs, roads, map_id, exp.size, road_cls)
             stubs = set(bridges.cross_stubs(roads, bdoc["bridges"]))
             if stubs:
                 roads = [p for i, p in enumerate(roads) if i not in stubs]

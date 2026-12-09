@@ -403,12 +403,13 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 and bridges is not None and os.path.exists(obj_dump)):
             try:
                 objs, _ = bridges.objects_from_dump(obj_dump)
-                paths = None
+                paths = classes = None
                 rp = os.path.join(repo, "data", "roads", f"{key}_smooth.json")
                 if os.path.exists(rp):
                     with open(rp, encoding="utf-8") as f:
-                        paths = json.load(f).get("paths")
-                doc, n = bridges.build_bridges(objs, paths, key, size)
+                        rd = json.load(f)
+                    paths, classes = rd.get("paths"), rd.get("pathClasses")
+                doc, n = bridges.build_bridges(objs, paths, key, size, classes)
                 with open(os.path.join(repo, "data", "roads", f"{key}_bridges.json"), "w", encoding="utf-8") as f:
                     json.dump(doc, f, separators=(",", ":"))
                 log(f"Bridges: {n} bridge pieces -> {len(doc['bridges'])} bridges")

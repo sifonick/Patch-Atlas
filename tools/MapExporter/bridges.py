@@ -27,6 +27,8 @@ BRIDGE_MODELS = r"/bridges?/|bridge"
 BRIDGE_EXCLUDE = (r"pillar|silobig|obstacle|stairbridge|railing|lightpost|_lamp|_sign|_step|"
                   r"decal|proxy|ruin|wreck")
 RAIL = r"/rail/|rail_bridge|railway"
+# pillars carrying a road whose deck is made of ordinary road pieces (Nasdara's motorway viaducts)
+PILLARS = r"/bridges?/.*pillar"
 FOOT = r"footbridge|foot_bridge|pier_floating|bridge_wooden(?!_?big)|ice_snowy_bridge|crenbridge"
 
 
@@ -223,10 +225,86 @@ def cross_stubs(paths, bridges):
     return out
 
 
-def build_bridges(objs, road_paths=None, map_id="", size=None):
+def _viaducts(objs, road_paths, decks, classes=None, reach=20.0, gap=60.0, over=8.0):
+    """Bridges over pillars: a road passing over a row of bridge pillars is a bridge from the
+    first pillar to the last (plus a little), following the road. Pillars under a bridge that
+    has its own deck are left out."""
+    pr = re.compile(PILLARS, re.I)
+    pillars = [o for o in objs if pr.search(o["model"])]
+    if not pillars or not road_paths:
+        return []
+    def on_deck(x, z):
+        return any(min(_seg_dist((x, z), b[0][k], b[0][k + 1]) for k in range(len(b[0]) - 1)) <= b[1] / 2 + 6 for b in decks)
+    # long hard-surfaced roads only: not the bars laid across, nor tracks running underneath
+    paths = [p for i, p in enumerate(road_paths) if len(p) >= 2 and _length(p) >= 60
+             and not (classes and i < len(classes) and classes[i] in ("dirt", "gravel", "foot"))]
+    segs = _Segs(paths)
+    arcs = []
+    for p in paths:
+        a = [0.0]
+        for i in range(1, len(p)):
+            a.append(a[-1] + math.dist(p[i], p[i - 1]))
+        arcs.append(a)
+    hits = {}   # path -> [arc positions of the pillars under it]
+    for o in pillars:
+        if on_deck(o["x"], o["z"]):
+            continue
+        gx, gz = int(o["x"] // segs.cell), int(o["z"] // segs.cell)
+        found = {}
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for pi, i in segs.b.get((gx + dx, gz + dz), ()):
+                    a, b = segs.paths[pi][i - 1], segs.paths[pi][i]
+                    vx, vz = b[0] - a[0], b[1] - a[1]
+                    L = vx * vx + vz * vz
+                    t = max(0.0, min(1.0, ((o["x"] - a[0]) * vx + (o["z"] - a[1]) * vz) / L)) if L else 0.0
+                    d = math.hypot(o["x"] - a[0] - t * vx, o["z"] - a[1] - t * vz)
+                    if d <= reach and (pi not in found or d < found[pi][0]):
+                        found[pi] = (d, arcs[pi][i - 1] + t * math.sqrt(L))
+        for pi, (d, at) in found.items():   # every road over it (a motorway has two)
+            hits.setdefault(pi, []).append((at, o["x"], o["z"]))
+    out = []
+    for pi, rows in hits.items():
+        rows.sort()
+        # the road must run along the row of pillars, not cross it (a road passing under)
+        if len(rows) >= 2:
+            rx, rz = rows[-1][1] - rows[0][1], rows[-1][2] - rows[0][2]
+            d = segs.direction(rows[len(rows) // 2][1], rows[len(rows) // 2][2], reach + 1)
+            if d and math.hypot(rx, rz) > 1 and abs(d[0] * rx + d[1] * rz) / math.hypot(rx, rz) < 0.9:
+                continue
+        ats = [r[0] for r in rows]
+        runs, cur = [], [ats[0]]
+        for a in ats[1:]:
+            if a - cur[-1] > gap:
+                runs.append(cur)
+                cur = [a]
+            else:
+                cur.append(a)
+        runs.append(cur)
+        p, arc = segs.paths[pi], arcs[pi]
+        for run in runs:
+            if len(run) < 3:
+                continue
+            a0, a1 = max(0.0, run[0] - over), min(arc[-1], run[-1] + over)
+            pts = []
+            for i in range(1, len(p)):
+                if arc[i] < a0 or arc[i - 1] > a1:
+                    continue
+                for at in (max(a0, arc[i - 1]), min(a1, arc[i])):
+                    f = (at - arc[i - 1]) / (arc[i] - arc[i - 1]) if arc[i] > arc[i - 1] else 0
+                    q = [round(p[i - 1][0] + f * (p[i][0] - p[i - 1][0]), 2), round(p[i - 1][1] + f * (p[i][1] - p[i - 1][1]), 2)]
+                    if not pts or math.dist(pts[-1], q) > 0.5:
+                        pts.append(q)
+            if len(pts) >= 2 and _length(pts) >= 30:
+                out.append({"kind": "road", "points": pts, "width": 12.0, "deck": 0, "models": ["viaduct (pillars)"]})
+    return out
+
+
+def build_bridges(objs, road_paths=None, map_id="", size=None, road_classes=None):
     found = find(objs)
     roads = _Segs(road_paths) if road_paths else None
     bridges = _join([_piece(o, roads) for o in found])
+    bridges += _viaducts(objs, road_paths, [(b["points"], b["width"]) for b in bridges], road_classes)
     doc = {"format": "PatchAtlasBridges/1", "mapId": map_id, "bridges": bridges}
     if size:
         doc["worldSizeMetres"] = size
@@ -254,11 +332,12 @@ def main():
                          "laid across bridges; put it in data/roads/edits/pending/ to apply it")
     a = ap.parse_args()
     objs, d = objects_from_dump(a.objects)
-    paths = None
+    paths = classes = None
     if a.roads:
         with open(a.roads, encoding="utf-8") as f:
-            paths = json.load(f)["paths"]
-    doc, n = build_bridges(objs, paths, a.map_id or d.get("mapId", ""), d.get("worldSizeMetres"))
+            rd = json.load(f)
+        paths, classes = rd["paths"], rd.get("pathClasses")
+    doc, n = build_bridges(objs, paths, a.map_id or d.get("mapId", ""), d.get("worldSizeMetres"), classes)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(doc, f, separators=(",", ":"))
     if a.stub_delta and paths:
