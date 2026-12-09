@@ -167,6 +167,51 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 `maps/atlas/tile-manifest.json`. After adding raster tiles, rebuild the blank-tile list
 (`python tools/make-empty-tiles.py`) as described in `maps/atlas/README.md`.
 
+## Fixing roads by hand (Road Editor)
+
+The roads are generated, so some come out wrong: a gap at a junction, a track that wanders
+off the real road, a road that isn't there. The Road Editor lets you fix them on top of the
+satellite image, in your browser, on this PC.
+
+Open it from the app (**Fix roads** after an export, or **Edit roads…** at the top to pick a
+folder), or drag a folder onto `Edit-Roads.bat`. The folder can be:
+
+- an **export folder** (holds `meta.txt` and `pack`): edits are saved to
+  `<export>/road-edits.json`, the pack's road files and the pack zip are updated, so you can
+  upload the zip straight away;
+- the **Patch Atlas repo** (double-click `Edit-Roads.bat` inside it): edits are saved to
+  `data/roads/edits/<map>.json` and the map's road files; **Publish to GitHub** commits and
+  pushes them (or commit them with GitHub Desktop).
+
+| To | Do |
+| --- | --- |
+| select a road | click it (Select tool, `V`) |
+| bend a road | drag one of its points; **Bend** sets how far along the road the pull reaches (0 moves one point) |
+| add / remove a point | double-click the road / `Alt`+click the point |
+| delete a road | select it and press `Delete` |
+| delete part of a road | Cut tool (`C`): click the road twice to cut out the piece, select it, `Delete` |
+| draw a new road | Draw tool (`D`): click points, `Enter` or double-click to finish; it snaps to roads it touches (hold `Shift` not to) |
+| close a gap | Join tool (`J`): click a loose road end, then where it should meet; two ends of the same road type become one road |
+| find gaps | tick **Show gaps**, then `N` jumps to each loose road end that stops near another road |
+| change the road type | `1` main, `2` paved, `3` gravel, `4` dirt, `5` footpath (or the list under Selected road) |
+| smooth a hand-drawn road | `S` |
+| undo / save | `Ctrl+Z` / `Ctrl+S` |
+
+Changed roads show pink until you save. The map underneath is the map's own `sat` or `topo`
+tiles: from the folder if it has them, otherwise the website's tiles for the official maps.
+
+**Edits survive a re-export.** They are kept apart from the generated roads (`road_edits.py`
+explains the format) and applied again whenever the roads are made or installed: the pack
+builder applies `<export>/road-edits.json` (or `--road-edits FILE`) and puts it in the pack as
+`data/roads/edits/<id>.json`, and the website's pack installer keeps each map's edits in
+`data/roads/edits/<key>.json` and applies them after every install. A deleted road is matched
+by its line (any road lying within 3 m of it goes), so it stays deleted when a re-export
+splits or nudges it; if the game's road really moved, the report says that some removals
+found nothing.
+
+The raster `roads` tile layer (made with `--tiles`) is drawn when the pack is built, so it
+only shows hand edits made before that build.
+
 ## Accuracy, and tuning
 
 * **Buildings and trees** are exact: the game's own position, rotation and model bounds,
@@ -201,6 +246,8 @@ py -3 build_atlas_pack.py "Exports\deerisle" --tiles --install "C:\path\to\DayZ-
 
 | File | Purpose |
 | --- | --- |
+| `road_editor.py`, `road_editor.html`, `Edit-Roads.bat` | the Road Editor (see "Fixing roads by hand") |
+| `road_edits.py` | hand road edits: the file format, and applying them (builder, installer, editor) |
 | `road_joins.py` | joins road and footpath ends that stop short (run by the builder; can also fix an existing pack's road files: `py -3 road_joins.py <roads.json> <footpaths.json> --in-place`) |
 | `msix/` | the app's icons at the sizes Windows and the Microsoft Store use (`Square44x44Logo.targetsize-*`, `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`, 1080 px listing logo), for a future Store package |
 | `Open Map Exporter.bat`, `gui/` | the Map Exporter app (`gui/map_exporter_gui.py`, Patch Atlas logo and colours, Barlow fonts under the SIL Open Font License) |

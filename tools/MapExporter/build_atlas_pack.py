@@ -52,6 +52,7 @@ sys.path.insert(0, HERE)
 from road_joins import join_ends  # noqa: E402
 from road_pieces import build_piece_roads, extend_ends  # noqa: E402
 from road_tidy import tidy  # noqa: E402
+import road_edits  # noqa: E402
 from sat_tiles import build_sat_tiles  # noqa: E402
 Image.MAX_IMAGE_PIXELS = None
 
@@ -1058,6 +1059,11 @@ def install(pack_dir, repo, map_id, map_name, size, building_count, manifest_ent
             if rel in ("pack.json", "report.txt") or rel.startswith(os.path.join("maps", "atlas", "tile-manifest-")):
                 continue
             dst = os.path.join(repo, rel)
+            if rel.startswith(os.path.join("data", "roads", "edits", "")):
+                # keep edits the repo already has for this map as well
+                road_edits.save(dst, road_edits.merge(road_edits.load(dst, map_id),
+                                                      road_edits.load(os.path.join(root, fn), map_id)))
+                continue
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(os.path.join(root, fn), dst)
     idx_path = os.path.join(repo, "data", "buildings", "index.json")
@@ -1097,6 +1103,8 @@ def main():
     ap.add_argument("--sat-sharpen", action="store_true", help="lightly sharpen the satellite image (crisper edges)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
     ap.add_argument("--no-zip", action="store_true", help="skip the zip")
+    ap.add_argument("--road-edits", metavar="FILE",
+                    help="hand road edits from the Road Editor to apply (default: <export>/road-edits.json if there)")
     ap.add_argument("--install", metavar="REPO", help="also copy the pack into a DayZ-Mod-Teamhub checkout and update its indexes")
     a = ap.parse_args()
 
@@ -1207,6 +1215,21 @@ def main():
                    roads_json(map_name, exp.size, foot, rules["footpathStyle"]))
         pack["files"]["roads"] = f"data/roads/{map_id}_smooth.json"
         pack["files"]["footpaths"] = f"data/roads/{map_id}_footpaths_smooth.json"
+        # hand edits from the Road Editor: applied again on every build, and kept in the pack
+        # so the website's installer keeps them with the map
+        edits_path = a.road_edits or os.path.join(exp.folder, "road-edits.json")
+        if os.path.exists(edits_path):
+            doc = road_edits.load(edits_path, map_id)
+            if road_edits.count(doc):
+                said = road_edits.apply_to_files(doc, os.path.join(out, "data", "roads", f"{map_id}_smooth.json"),
+                                                 os.path.join(out, "data", "roads", f"{map_id}_footpaths_smooth.json"), log)
+                road_edits.save(os.path.join(out, "data", "roads", "edits", f"{map_id}.json"), doc)
+                pack["files"]["roadEdits"] = f"data/roads/edits/{map_id}.json"
+                report.append(f"Hand road edits from {edits_path}: " + ("; ".join(said) or "nothing to change") + ".")
+                with open(os.path.join(out, "data", "roads", f"{map_id}_smooth.json"), encoding="utf-8") as f:
+                    roads = json.load(f)["paths"]
+                with open(os.path.join(out, "data", "roads", f"{map_id}_footpaths_smooth.json"), encoding="utf-8") as f:
+                    foot = json.load(f)["paths"]
         pack["counts"].update({"roadPaths": len(roads), "footpaths": len(foot),
                                "roadKm": round(sum(path_length(p) for p in roads) / 1000, 2),
                                "footpathKm": round(sum(path_length(p) for p in foot) / 1000, 2)})
