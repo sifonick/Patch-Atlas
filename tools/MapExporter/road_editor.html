@@ -44,7 +44,20 @@
   .keys { color: var(--soft); font-size: 12px; }
   .keys div { padding: 1px 0; border-bottom: 1px dotted #262b31; }
   main { position: relative; overflow: hidden; }
-  canvas { position: absolute; inset: 0; display: block; }
+  canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+  #mbar { display: none; }
+  @media (max-width: 820px) {
+    #app { grid-template-columns: 1fr; }
+    aside { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: min(330px, 88vw);
+      transform: translateX(-105%); transition: transform .2s; box-shadow: 4px 0 18px rgba(0,0,0,.5); }
+    aside.open { transform: none; }
+    #mbar { display: flex; position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; gap: 4px; padding: 6px;
+      background: rgba(19,22,26,.94); border-top: 1px solid var(--line); overflow-x: auto; }
+    #mbar button { flex: 1 0 auto; padding: 10px 8px; font-size: 13px; }
+    #hud { bottom: 62px; font-size: 11px; }
+    #toolhint { top: 6px; max-width: 92vw; font-size: 12px; }
+    button, select { min-height: 36px; }
+  }
   #hud { position: absolute; left: 10px; bottom: 8px; background: rgba(15,17,20,.8); padding: 4px 8px;
     border-radius: 4px; color: var(--soft); font: 12px Consolas, monospace; pointer-events: none; }
   #toolhint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(15,17,20,.85);
@@ -115,6 +128,19 @@
     <div id="status"></div>
     <div class="hint" id="editsInfo"></div>
 
+    <h2>Phone and GitHub</h2>
+    <div class="hint" id="phoneHint">On your phone (or any browser), open
+      <b>sifonick.github.io/Patch-Atlas/road-editor</b> to fix the roads of the maps on the website from anywhere.</div>
+    <div id="onlineBox" style="display:none">
+      <div class="hint">You're editing the maps on the website. Saving needs a GitHub token, kept only in this browser:
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--amber)">make one</a>
+        with <i>Only select repositories: Patch-Atlas</i> and <i>Contents: Read and write</i>, then paste it here.</div>
+      <div class="row"><input type="password" id="tokenIn" placeholder="github_pat_…" autocomplete="off"
+        style="background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px"></div>
+      <div class="row"><button id="tokenSave">Save token</button><button id="tokenClear">Forget</button></div>
+      <div class="hint" id="tokenState"></div>
+    </div>
+
     <h2>Keys</h2>
     <div class="keys">
       <div>Pan <kbd>drag empty map / right-drag</kbd></div>
@@ -145,6 +171,18 @@
     <div id="toolhint"></div>
     <div id="hud"></div>
     <div id="loading">Loading…</div>
+    <div id="mbar">
+      <button id="mMenu">☰</button>
+      <button data-tool="select" class="on">Select</button>
+      <button data-tool="draw">Draw</button>
+      <button data-tool="join">Join</button>
+      <button data-tool="cut">Cut</button>
+      <button id="mDone">Done</button>
+      <button id="mGap">Gap ▶</button>
+      <button id="mDel">Delete</button>
+      <button id="mUndo">Undo</button>
+      <button id="mSave" class="amber">Save</button>
+    </div>
   </main>
 </div>
 <script>
@@ -154,7 +192,7 @@ const cv = $("cv"), ctx = cv.getContext("2d");
 const COLORS = { main: "#ff9a3c", paved: "#f2e6c9", gravel: "#d2ad6d", dirt: "#a8784a", foot: "#8fbf5a" };
 const WIDTH = { main: 4, paved: 3.2, gravel: 2.8, dirt: 2.3, foot: 1.8 };
 const NAMES = { main: "Main road", paved: "Paved", gravel: "Gravel", dirt: "Dirt track", foot: "Footpath" };
-const HIT = 8, SNAP = 12;
+let HIT = 8, SNAP = 12;
 
 let maps = [], M = null;          // map list, current map
 let paths = [];                   // {id, cls ('foot' = footpath layer), pts, orig, box, dirty}
@@ -190,7 +228,82 @@ function say(msg, kind = "") { const s = $("status"); s.textContent = msg; s.cla
 function redraw() { needDraw = true; }
 
 // ------------------------------------------------------------------ loading
+// Two ways to run: served by road_editor.py on this PC (LOCAL), or from the website's GitHub
+// Pages (ONLINE: phone or any browser), where it reads the maps on the website and saves
+// through the GitHub API with your own token; a GitHub job then applies the edits.
+const ONLINE = !["127.0.0.1", "localhost"].includes(location.hostname) || new URLSearchParams(location.search).has("online");
+const REPO = "sifonick/Patch-Atlas", RAW = `https://raw.githubusercontent.com/${REPO}/main/`, GH = `https://api.github.com/repos/${REPO}/`;
+const token = () => localStorage.getItem("pa_road_token") || "";
+async function gh(path, opt = {}) {
+  const h = { Accept: opt.raw ? "application/vnd.github.raw" : "application/vnd.github+json", ...(opt.headers || {}) };
+  if (token()) h.Authorization = "Bearer " + token();
+  const r = await fetch(GH + path, { method: opt.method || "GET", headers: h, body: opt.body, cache: "no-store" });
+  if (r.status === 404 && opt.missingOk) return null;
+  if (!r.ok) {
+    let m = ""; try { m = (await r.json()).message; } catch (e) {}
+    if (r.status === 401) m = "GitHub didn't accept your token (it may have expired). Set a new one under Phone and GitHub.";
+    if (r.status === 403 && /rate limit/i.test(m)) m = "GitHub's limit for browsing without a token is used up. Add your token under Phone and GitHub.";
+    throw new Error(m || `GitHub ${r.status}`);
+  }
+  return opt.raw ? r.text() : r.json();
+}
+async function getJson(path) {   // a repo file, fresh with a token, else from GitHub's cache (up to 5 minutes old)
+  if (token()) return JSON.parse(await gh("contents/" + path + "?ref=main", { raw: true }));
+  const r = await fetch(RAW + path, { cache: "no-store" });
+  if (!r.ok) { if (r.status === 404) return null; throw new Error(`${path}: ${r.status}`); }
+  return r.json();
+}
+let siteManifest = null;
+async function onlineLayers(id) {
+  if (!siteManifest) siteManifest = (await getJson("maps/atlas/tile-manifest.json").catch(() => null)) || { maps: {} };
+  const m = (siteManifest.maps || {})[id] || {}, out = [];
+  for (const [lid, label] of [["sat", "Satellite"], ["paper", "Paper map"], ["topo", "Relief"]]) {
+    const l = (m.layers || {})[lid];
+    if (l && !l.standIn) out.push({ id: lid, label, url: RAW + "maps/atlas/" + l.tileTemplate, maxZoom: l.maxNativeZoom || l.maxZoom || 6 });
+  }
+  return out;
+}
+const online = {
+  async maps() {
+    let names = [];
+    try { names = (await gh("contents/data/roads?ref=main")).map(f => f.name); }
+    catch (e) { names = ["chernarus", "livonia", "sakhal", "nasdara", "custommap1", "custommap2"].map(k => k + "_smooth.json"); }
+    if (!siteManifest) siteManifest = (await getJson("maps/atlas/tile-manifest.json").catch(() => null)) || { maps: {} };
+    return names.filter(n => n.endsWith("_smooth.json") && !n.endsWith("_footpaths_smooth.json")).map(n => {
+      const id = n.slice(0, -"_smooth.json".length);
+      return { id, name: ((siteManifest.maps || {})[id] || {}).name || id };
+    });
+  },
+  async map(id) {
+    const roads = await getJson(`data/roads/${id}_smooth.json`);
+    if (!roads) throw new Error("No roads for " + id);
+    const foot = await getJson(`data/roads/${id}_footpaths_smooth.json`).catch(() => null);
+    const edits = await getJson(`data/roads/edits/${id}.json`).catch(() => null);
+    let pending = 0;
+    try { pending = ((await gh("contents/data/roads/edits/pending?ref=main", { missingOk: true })) || []).filter(f => f.name.startsWith(id + "-")).length; } catch (e) {}
+    const n = e => e ? ["roads", "footpaths"].reduce((a, l) => a + ((e[l] || {}).remove || []).length + ((e[l] || {}).add || []).length, 0) : 0;
+    return { id, name: roads.map || id, size: roads.worldSizeMetres, mode: "online", pending,
+      roads: { paths: roads.paths || [], classes: roads.pathClasses || [] }, footpaths: { paths: (foot && foot.paths) || [] },
+      layers: await onlineLayers(id), edits: n(edits), editsFile: `data/roads/edits/${id}.json on GitHub` };
+  },
+  async save(id, d) {
+    if (!token()) throw new Error("Add your GitHub token under Phone and GitHub first.");
+    const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+    const name = `${id}-${stamp}-${Math.random().toString(36).slice(2, 7)}.json`;
+    const body = JSON.stringify({ schema: "PatchAtlasRoadEditsDelta/1", mapId: id, ...d });
+    await gh("contents/data/roads/edits/pending/" + name, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: `Road edits from the Road Editor: ${id}`, content: btoa(unescape(encodeURIComponent(body))), branch: "main" }) });
+    return { ok: true, message: "Saved to GitHub. The website's roads update in about two minutes (a GitHub job applies them)." };
+  },
+};
 async function api(path, body) {
+  if (ONLINE) {   // the same calls as road_editor.py answers, made against GitHub instead
+    const q = new URLSearchParams(path.split("?")[1] || ""), id = q.get("id");
+    if (path.startsWith("/api/maps")) return { mode: "online", folder: "The website's maps (GitHub)", version: 2, maps: await online.maps() };
+    if (path.startsWith("/api/map?")) return online.map(id);
+    if (path.startsWith("/api/save")) return online.save(id, body);
+    throw new Error("Not available online");
+  }
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Road-Editor": "1" }, body: JSON.stringify(body) };
   const r = await fetch(path, opt);
   let j;
@@ -204,11 +317,14 @@ async function init() {
   maps = j.maps;
   $("folder").textContent = j.folder;
   $("pubRow").style.display = j.mode === "repo" ? "" : "none";
+  $("onlineBox").style.display = ONLINE ? "" : "none";
+  $("phoneHint").style.display = ONLINE ? "none" : "";
+  $("tokenState").textContent = token() ? "Token saved on this device." : "No token yet: you can look, but not save.";
   $("mapSel").innerHTML = maps.map(m => `<option value="${m.id}">${m.name} (${m.id})</option>`).join("");
   const want = location.hash.slice(1);
   if (maps.some(m => m.id === want)) $("mapSel").value = want;
   await loadMap($("mapSel").value, true);
-  setInterval(() => fetch("/api/ping").catch(() => {}), 20000);
+  if (!ONLINE) setInterval(() => fetch("/api/ping").catch(() => {}), 20000);
 }
 async function loadMap(id, fit, force) {
   if (!force && dirtyCount() && !confirm("You have unsaved changes on this map. Leave them?")) { $("mapSel").value = M.id; return; }
@@ -225,6 +341,7 @@ async function loadMap(id, fit, force) {
   bgChanged();
   if (keep) view = keep; else { view.cx = view.cz = d.size / 2; view.s = Math.min(W, H) / d.size * 0.95; }
   $("editsInfo").textContent = `${d.edits} hand edits saved for this map. Edits file: ${d.editsFile}`;
+  if (d.pending) say(`${d.pending} save(s) from a few moments ago are still being applied on GitHub, so they aren't shown yet. Reload in a minute before editing near them.`, "bad");
   $("loading").style.display = "none";
   if ($("showGaps").checked) findGaps();
   updateUI(); redraw();
@@ -277,7 +394,12 @@ async function save() {
     if (!r.ok) throw new Error(r.message);
     say(r.message + (r.details && r.details.length ? "\n" + r.details.join("\n") : ""), "good");
     const msg = $("status").textContent, cls = $("status").className;
-    await loadMap(M.id, false, true);
+    if (ONLINE) {   // GitHub applies them shortly; what is on screen is already the result
+      for (const p of paths) p.orig = true;
+      undo = []; redo = []; M.edits += n;
+    } else {
+      await loadMap(M.id, false, true);
+    }
     say(msg, cls);
   } catch (e) { say("Save failed: " + e.message, "bad"); }
   updateUI();
@@ -452,7 +574,9 @@ function updateUI() {
   const n = dirtyCount();
   $("saveBtn").disabled = !n;
   $("saveBtn").firstChild.textContent = n ? `Save ${n} change${n > 1 ? "s" : ""} ` : "Saved ";
-  $("undoBtn").disabled = !undo.length; $("redoBtn").disabled = !redo.length;
+  $("undoBtn").disabled = $("mUndo").disabled = !undo.length; $("redoBtn").disabled = !redo.length;
+  $("mSave").disabled = !n; $("mSave").textContent = n ? `Save ${n}` : "Saved";
+  $("mDone").style.display = tool === "draw" ? "" : "none"; $("mDel").disabled = !sel;
   $("gapRow").style.display = $("showGaps").checked ? "" : "none";
   $("bendVal").textContent = $("bend").value + " m";
   cv.style.cursor = tool === "select" ? (drag && drag.kind === "pan" ? "grabbing" : "default") : "crosshair";
@@ -626,7 +750,7 @@ function setMouse(e) {
   [mouse.wx, mouse.wz] = toW(mouse.x, mouse.y);
 }
 cv.addEventListener("contextmenu", e => e.preventDefault());
-cv.addEventListener("mousedown", e => {
+function onDown(e) {
   setMouse(e); if (!M) return;
   const w = [mouse.wx, mouse.wz];
   if (e.button === 2 || e.button === 1) { drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: true }; updateUI(); return; }
@@ -667,14 +791,15 @@ cv.addEventListener("mousedown", e => {
     const h = nearestPath(w[0], w[1]);
     if (h) cutAt(h); else drag = { kind: "pan", x: mouse.x, y: mouse.y, cx: view.cx, cz: view.cz, moved: false };
   }
-});
+}
+cv.addEventListener("mousedown", e => { HIT = 8; SNAP = 12; onDown(e); });
 function arcFrom(pts, i) {   // distance along the road from point i to every point
   const a = new Array(pts.length); a[i] = 0;
   for (let k = i + 1; k < pts.length; k++) a[k] = a[k-1] + Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]);
   for (let k = i - 1; k >= 0; k--) a[k] = a[k+1] + Math.hypot(pts[k][0] - pts[k+1][0], pts[k][1] - pts[k+1][1]);
   return a;
 }
-window.addEventListener("mousemove", e => {
+function onMove(e) {
   setMouse(e); if (!M) return;
   if (drag && drag.kind === "pan") {
     const dx = mouse.x - drag.x, dy = mouse.y - drag.y;
@@ -700,8 +825,9 @@ window.addEventListener("mousemove", e => {
   else if (tool === "select" || tool === "cut") { const h = nearestPath(mouse.wx, mouse.wz); hover = h ? h.p : null; }
   if (was !== hover || wasSnap || snapPt || draft || joinFrom) redraw();
   $("hud").textContent = `X ${mouse.wx.toFixed(1)}  Z ${mouse.wz.toFixed(1)}  ·  ${(view.s).toFixed(2)} px/m  ·  ${paths.length} roads`;
-});
-window.addEventListener("mouseup", e => {
+}
+window.addEventListener("mousemove", onMove);
+function onUp(e) {
   if (!drag) return;
   const d = drag; drag = null;
   if (d.kind === "point") {
@@ -711,8 +837,9 @@ window.addEventListener("mouseup", e => {
     const h = nearestPath(mouse.wx, mouse.wz); sel = h ? h.p : null;
   }
   updateUI(); redraw();
-});
-cv.addEventListener("dblclick", e => {
+}
+window.addEventListener("mouseup", onUp);
+function onDbl(e) {
   setMouse(e);
   if (tool === "draw") { finishDraft(); return; }
   if (tool === "select" && sel) {
@@ -722,7 +849,56 @@ cv.addEventListener("dblclick", e => {
       const n = mk(pts, sel.cls); n.dirty = true; doOp([sel], [n], n); say("Point added: drag it to bend the road.");
     }
   }
+}
+cv.addEventListener("dblclick", onDbl);
+
+// touch: one finger works like the mouse (bigger targets, double-tap = double-click),
+// two fingers pan and pinch-zoom
+const touches = new Map();
+let pinch = null, lastTap = null;
+const asMouse = e => ({ clientX: e.clientX, clientY: e.clientY, button: 0, altKey: false, shiftKey: false, detail: 1 });
+cv.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse") return;
+  e.preventDefault(); cv.setPointerCapture(e.pointerId);
+  HIT = 18; SNAP = 24;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) {
+    if (drag && drag.kind === "point") drag = null;   // second finger: zoom, not edit
+    drag = null;
+    const [a, b] = [...touches.values()];
+    const r = cv.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: view.s, w: toW(mx, my) };
+    return;
+  }
+  if (touches.size > 2) return;
+  const now = Date.now();
+  if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+    lastTap = null; onDbl(asMouse(e)); return;
+  }
+  lastTap = { t: now, x: e.clientX, y: e.clientY };
+  onDown(asMouse(e));
 });
+cv.addEventListener("pointermove", e => {
+  if (e.pointerType === "mouse" || !touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && touches.size >= 2) {
+    const [a, b] = [...touches.values()];
+    const r = cv.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    view.s = Math.max(Math.min(W, H) / M.size * 0.3, Math.min(40, pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+    view.cx = pinch.w[0] - (mx - W / 2) / view.s; view.cz = pinch.w[1] + (my - H / 2) / view.s;
+    redraw(); return;
+  }
+  if (!pinch) onMove(asMouse(e));
+});
+const touchEnd = e => {
+  if (e.pointerType === "mouse" || !touches.has(e.pointerId)) return;
+  touches.delete(e.pointerId);
+  if (pinch) { if (!touches.size) pinch = null; return; }
+  onUp(asMouse(e));
+  snapPt = null; hover = null; redraw();
+};
+cv.addEventListener("pointerup", touchEnd);
+cv.addEventListener("pointercancel", touchEnd);
 cv.addEventListener("wheel", e => {
   e.preventDefault(); if (!M) return; setMouse(e);
   const f = Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015));
@@ -768,6 +944,18 @@ $("selCls").onchange = () => setClass($("selCls").value);
 $("smoothBtn").onclick = smoothSel; $("delBtn").onclick = deleteSel;
 $("undoBtn").onclick = undoOp; $("redoBtn").onclick = redoOp;
 $("saveBtn").onclick = save; $("pubBtn").onclick = publishNow;
+$("mMenu").onclick = () => $("app").querySelector("aside").classList.toggle("open");
+cv.addEventListener("pointerdown", () => $("app").querySelector("aside").classList.remove("open"));
+$("mDone").onclick = finishDraft; $("mDel").onclick = deleteSel; $("mUndo").onclick = undoOp; $("mSave").onclick = save;
+$("mGap").onclick = () => { if (!$("showGaps").checked) { $("showGaps").checked = true; findGaps(); } gotoGap(1); };
+$("tokenSave").onclick = async () => {
+  const v = $("tokenIn").value.trim(); if (!v) return;
+  localStorage.setItem("pa_road_token", v); $("tokenIn").value = "";
+  try { await gh(""); $("tokenState").textContent = "Token saved on this device and accepted by GitHub."; }
+  catch (e) { $("tokenState").textContent = "Saved, but GitHub said: " + e.message; }
+  updateUI();
+};
+$("tokenClear").onclick = () => { localStorage.removeItem("pa_road_token"); $("tokenState").textContent = "Token removed from this device."; updateUI(); };
 window.addEventListener("resize", resize);
 window.addEventListener("beforeunload", e => { if (dirtyCount()) { e.preventDefault(); e.returnValue = ""; } });
 resize(); requestAnimationFrame(loop);

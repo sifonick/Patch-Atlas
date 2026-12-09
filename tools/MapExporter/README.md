@@ -212,6 +212,17 @@ or see-through, to check them against the map underneath. Maps to draw on (the *
 - **Paper map**: the paper map (Chernarus, Livonia and Sakhal have one);
 - **Relief**: the pack's relief base map.
 
+**On your phone (or any browser):** open
+<https://sifonick.github.io/Patch-Atlas/road-editor/>. It edits the maps that are on the
+website: one finger taps and drags like the mouse (double-tap = double-click), two fingers
+pan and zoom, and the bar at the bottom has the tools, Delete, Undo and Save (☰ opens the
+rest). Saving needs a GitHub token kept only in that browser: make a fine-grained token at
+GitHub > Settings > Developer settings > Fine-grained tokens with *Only select
+repositories: Patch-Atlas* and *Contents: Read and write*, then paste it under **Phone and
+GitHub**. Each save is a small file in `data/roads/edits/pending/`; the **Apply road edits**
+workflow folds it into the map's edits file, applies it to the roads and republishes, so
+the website shows it about two minutes later.
+
 **Edits survive a re-export.** They are kept apart from the generated roads (`road_edits.py`
 explains the format) and applied again whenever the roads are made or installed: the pack
 builder applies `<export>/road-edits.json` (or `--road-edits FILE`) and puts it in the pack as

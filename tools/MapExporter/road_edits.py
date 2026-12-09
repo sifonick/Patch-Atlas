@@ -319,11 +319,67 @@ def merge(base, extra):
     return out
 
 
+# --------------------------------------------------------------------------- saves from the web
+
+def fold_pending(roads_dir, log=print):
+    """Apply saves the online Road Editor left in <roads_dir>/edits/pending/ (one file per save,
+    schema PatchAtlasRoadEditsDelta/1: {mapId, roads: {removed, added}, footpaths: {...}}):
+    each is folded into edits/<mapId>.json and applied to the map's roads files, then removed.
+    A file that can't be used is moved to edits/failed/. Returns the number applied."""
+    import re
+    pend = os.path.join(roads_dir, "edits", "pending")
+    if not os.path.isdir(pend):
+        return 0
+    done = 0
+    for fn in sorted(os.listdir(pend)):
+        if not fn.endswith(".json"):
+            continue
+        path = os.path.join(pend, fn)
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            mid = str(d.get("mapId") or "")
+            roads = os.path.join(roads_dir, f"{mid}_smooth.json")
+            if not re.match(r"^[a-z0-9][a-z0-9_\-]{0,63}$", mid) or not os.path.exists(roads):
+                raise ValueError(f"unknown map '{mid}'")
+            foot = os.path.join(roads_dir, f"{mid}_footpaths_smooth.json")
+            edits_path = os.path.join(roads_dir, "edits", f"{mid}.json")
+            doc = load(edits_path, mid)
+            delta = empty(mid)
+            for layer in LAYERS:
+                part = d.get(layer) or {}
+                removed = [clean_points(r) for r in part.get("removed", [])]
+                removed = [r for r in removed if len(r) >= 2]
+                added = [{"points": clean_points(a.get("points")), "class": a.get("class")}
+                         for a in part.get("added", []) if isinstance(a, dict)]
+                added = [{k: v for k, v in a.items() if v} for a in added if len(a["points"]) >= 2]
+                add_change(doc, layer, removed, added)
+                delta[layer] = {"remove": removed, "add": added}
+            save(edits_path, doc)
+            apply_to_files(delta, roads, foot if os.path.exists(foot) else None, log)
+            os.remove(path)
+            log(f"{fn}: applied to {mid}")
+            done += 1
+        except Exception as e:
+            bad = os.path.join(roads_dir, "edits", "failed")
+            os.makedirs(bad, exist_ok=True)
+            os.replace(path, os.path.join(bad, fn))
+            log(f"{fn}: not applied ({type(e).__name__}: {e}); moved to edits/failed/")
+    return done
+
+
 if __name__ == "__main__":
     import argparse
-    ap = argparse.ArgumentParser(description="Apply a road edits file to a map's roads JSON files.")
-    ap.add_argument("edits")
-    ap.add_argument("roads", help="<id>_smooth.json")
+    ap = argparse.ArgumentParser(description="Apply a road edits file to a map's roads JSON files, "
+                                             "or (--fold-pending) the online Road Editor's saves.")
+    ap.add_argument("edits", nargs="?")
+    ap.add_argument("roads", nargs="?", help="<id>_smooth.json")
     ap.add_argument("footpaths", nargs="?", help="<id>_footpaths_smooth.json")
+    ap.add_argument("--fold-pending", metavar="ROADS_DIR", help="apply <ROADS_DIR>/edits/pending/*.json")
     a = ap.parse_args()
-    apply_to_files(load(a.edits), a.roads, a.footpaths)
+    if a.fold_pending:
+        print(f"{fold_pending(a.fold_pending)} save(s) applied")
+    elif a.edits and a.roads:
+        apply_to_files(load(a.edits), a.roads, a.footpaths)
+    else:
+        ap.error("give EDITS ROADS [FOOTPATHS], or --fold-pending ROADS_DIR")
