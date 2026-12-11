@@ -1,72 +1,161 @@
-# Publishes only the folders the website loads through GitHub Pages
-# (https://sifonick.github.io/Patch-Atlas/...): the per-map tiles in maps/<map>/
-# and data/, plus the Road Editor page (road-editor/). Everything else in the repo (model images, maps/atlas, capture results,
-# tools) is served from raw.githubusercontent.com or jsDelivr, or not used by the site,
-# so it stays out of the Pages upload. The whole repo is ~5 GB and 190,000 files, which
-# is over the 1 GB Pages limit and made the old deploy time out.
-#
-# For this to take over from the automatic "pages build and deployment" run:
-# repo Settings > Pages > Build and deployment > Source = "GitHub Actions".
+# Publish the Road Editor and the legacy map paths still served by Pages.
+# Repo/CDN assets (the atlas, non-Nasdara terrain tiles, trees and object
+# exports) stay in GitHub, but must not be bundled into this deployment.
 name: Publish map files to Pages
 
 on:
   push:
     branches: [main]
-    paths: ['maps/**', 'data/**', 'tools/MapExporter/road_editor.html', '.github/workflows/pages.yml']
+    paths:
+      - 'maps/nasdara/**'
+      - 'maps/*/paper/**'
+      - 'maps/*/elevation/hillshade/**'
+      - 'maps/*/elevation/tile-settings.json'
+      - 'maps/*/elevation/*_height16.png'
+      - 'data/roads/**'
+      - 'data/buildings/**'
+      - 'data/labels/**'
+      - 'tools/MapExporter/road_editor.html'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'maps/nasdara/**'
+      - 'maps/*/paper/**'
+      - 'maps/*/elevation/hillshade/**'
+      - 'maps/*/elevation/tile-settings.json'
+      - 'maps/*/elevation/*_height16.png'
+      - 'data/roads/**'
+      - 'data/buildings/**'
+      - 'data/labels/**'
+      - 'tools/MapExporter/road_editor.html'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  package:
+    name: Build and check Pages package
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact_id }}
+    steps:
+      - name: Check out only published paths
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /maps/nasdara/
+            /maps/*/paper/
+            /maps/*/elevation/hillshade/
+            /maps/*/elevation/tile-settings.json
+            /maps/*/elevation/*_height16.png
+            /data/roads/
+            /data/buildings/
+            /data/labels/
+            /tools/MapExporter/road_editor.html
+
+      - name: Build the site folder
+        shell: bash
+        run: |
+          mkdir -p _site/{data,maps,road-editor}
+          for layer in roads buildings labels; do
+            cp -a "data/$layer" "_site/data/$layer"
+          done
+          cp -a maps/nasdara _site/maps/nasdara
+          for source in maps/*/; do
+            name=$(basename "$source")
+            case "$name" in atlas|nasdara) continue;; esac
+            target="_site/maps/$name"
+            for entry in paper elevation/hillshade elevation/tile-settings.json elevation/*_height16.png; do
+              if [[ "$entry" == *'*'* ]]; then
+                for file in "$source"elevation/*_height16.png; do
+                  [ -f "$file" ] || continue
+                  mkdir -p "$target/elevation"
+                  cp -a "$file" "$target/elevation/"
+                done
+              elif [ -e "$source$entry" ]; then
+                mkdir -p "$target/$(dirname "$entry")"
+                cp -a "$source$entry" "$target/$entry"
+              fi
+            done
+          done
+          cp tools/MapExporter/road_editor.html _site/road-editor/index.html
+          sed -i "s/BUILD_STAMP/${GITHUB_SHA:0:7} $(date -u '+%Y-%m-%d %H:%M') UTC/" _site/road-editor/index.html
+          touch _site/.nojekyll
+
+      - name: Check public files and Pages size
+        shell: bash
+        run: |
+          test -s _site/road-editor/index.html
+          test -s _site/data/roads/nasdara_smooth.json
+          test -s _site/maps/nasdara/elevation/tile-settings.json
+          test -s _site/maps/nasdara/elevation/terrain/0/0/0.png
+          test -s _site/maps/nasdara/elevation/hillshade/0/0/0.png
+          test ! -e _site/maps/atlas
+          test ! -e _site/data/trees
+          test ! -e _site/data/objects
+          if find _site -type l -print -quit | grep -q .; then
+            echo "::error::The Pages package contains a symbolic link."
+            exit 1
+          fi
+          bytes=$(tar --directory _site -cf - . | wc -c)
+          limit=975000000
+          echo "Pages package: $bytes bytes (uncompressed tar); budget: $limit bytes."
+          if (( bytes > limit )); then
+            echo "::error::Pages package exceeds the 975 MB budget. Keep bulk assets in the repo/CDN or publish large standalone files separately."
+            exit 1
+          fi
+
+      - name: Upload Pages artifact
+        id: upload
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+          retention-days: 7
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out only the website folders
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            /maps/
-            /data/
-            /tools/MapExporter/road_editor.html
-          sparse-checkout-cone-mode: false
-
-      - name: Build the site folder
+      - name: Wait for GitHub to register the uploaded artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact-id }}
         run: |
-          mkdir -p _site
-          cp -r data _site/data
-          mkdir -p _site/maps
-          for d in maps/*/; do
-            name=$(basename "$d")
-            [ "$name" = "atlas" ] && continue   # served through jsDelivr, too big for Pages
-            cp -r "$d" "_site/maps/$name"
+          test -n "$ARTIFACT_ID"
+          for attempt in {1..8}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" \
+                | jq -e --arg run "$GITHUB_RUN_ID" '.name == "github-pages" and .expired == false and (.workflow_run.id | tostring) == $run' >/dev/null; then
+              exit 0
+            fi
+            if (( attempt < 8 )); then sleep 5; fi
           done
-          # the Road Editor, for fixing roads from a phone or any browser
-          mkdir -p _site/road-editor
-          cp tools/MapExporter/road_editor.html _site/road-editor/index.html
-          # build stamp, so a phone can tell whether it has the latest page
-          sed -i "s/BUILD_STAMP/${GITHUB_SHA::7} $(date -u '+%Y-%m-%d %H:%M') UTC/" _site/road-editor/index.html
-          touch _site/.nojekyll
-          echo "Site size:"; du -sh _site; find _site -type f | wc -l
-
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
+          echo "::error::GitHub did not make the uploaded Pages artifact available. Re-run all jobs to rebuild and upload it again."
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
         with:
-          timeout: 1800000
+          timeout: 600000
