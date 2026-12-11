@@ -290,11 +290,13 @@ body.inspecting{--inspector-width:min(43vw,600px);padding-inline-end:var(--inspe
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="vTitle">
     <button class="close" id="vclose" aria-label="Close">?</button>
     <h2 id="vTitle">What's shown</h2>
-    <p class="why">Untick a category or folder to hide it from everyone using the Object Finder. Only you (the Patch Atlas owner) can see this panel. Changes apply straight away.</p>
+    <p class="why">Hide categories, folders, or individual listings from Object Finder results for everyone. Only the Patch Atlas owner can manage what is shown.</p>
     <div class="vis-h">Categories</div>
     <div class="vis-tree" id="vCats"></div>
     <div class="vis-h">Folders</div>
     <div class="vis-tree" id="vDirs"></div>
+    <div class="vis-h">Hidden objects</div>
+    <div class="vis-tree" id="vObjects"></div>
   </div>
 </div>
 <div class="sheet" id="lsheet" aria-hidden="true">
@@ -600,7 +602,7 @@ function keywordScore(it, ws){
 // Objects the game has no class for get a PA_ class from the Patch Atlas Objects mod (class-pack/).
 const isPaClass = it => /^PA_/i.test(it.class || '');
 function passes(it){
-  if (blocked(it)) return false;
+  if (blocked(it) || objectHidden(it)) return false;
   if (it.pairOf !== undefined) return false;   // shown under its loose rounds (Box button)
   if (cat !== 'All' && it.category !== cat) return false;
   if (sub && it.sub !== sub) return false;
@@ -630,7 +632,8 @@ function rankBy(pool, fn, limit = 800){
 }
 
 function syncClear(){ $('clearQuery').hidden = !$('q').value && similarTo === null; }
-async function run(){
+async function run({preserve = false, nextIndex = 0} = {}){
+  const previousShown = shown;
   syncClear();
   const id = ++runId;
   const q = $('q').value.trim();
@@ -671,14 +674,15 @@ async function run(){
   $('empty').hidden = ranked.length > 0;
   $('empty').textContent = q ? 'Nothing matched. Try fewer or different words, or clear the filters.' : 'No objects match these filters.';
   more();
+  while (preserve && shown < previousShown && shown < results.length) more();
   if ($('sheet').classList.contains('open')){
     const current = +$('dActions').dataset.id;
     if (!results.length) closeSheet();
-    else openItem(resultIndex(current) >= 0 ? current : results[0].id, true);
+    else openItem(resultIndex(current) >= 0 ? current : results[Math.min(nextIndex, results.length - 1)].id, true);
   }
   // scrolled down the old results? bring the new ones up to just under the sticky bar
   const top = $('grid').getBoundingClientRect().top, bar = document.querySelector('.filters').offsetHeight;
-  if (top < bar) window.scrollBy({top: top - bar - 12});
+  if (!preserve && top < bar) window.scrollBy({top: top - bar - 12});
 }
 function chips(it){
   const out = [`<span class="tag">${esc(it.category)}</span>`];
@@ -705,7 +709,7 @@ function more(){
 const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const SIDE2_RULE = 'photo:side2:';
 const changedValues = (a, b) => [...a].filter(k => !b.has(k)).concat([...b].filter(k => !a.has(k)));
-let HIDDEN = new Set(), ADMIN = false, OWNER = false, RULES = new Set(), ofSig = '', pendingPrimary = null;
+let HIDDEN = new Set(), ADMIN = false, OWNER = false, RULES = new Set(), ofSig = '', pendingPrimary = null, pendingObject = null;
 function readHost(){
   let o = null;
   try { o = window.parent !== window ? window.parent.PA_OF : null; } catch (e) {}
@@ -804,7 +808,38 @@ function applyDecals(){
 }
 
 // ---------- what's shown: categories and folders the owner has hidden ----------
-// Rules are "cat:<Category>" or "dir:<folder path under assets/model-images>".
+// Individual visibility is for discovery only; existing My List items remain usable.
+const OBJECT_RULE = 'object:';
+const listingRoot = it => it?.pairOf === undefined ? it : items[it.pairOf] || it;
+function objectRule(it){
+  const root = listingRoot(it);
+  return oldPath(root?.img) ? OBJECT_RULE + encodeURIComponent(root.img).replace(/'/g, '%27') : '';
+}
+const objectHidden = it => RULES.has(objectRule(it));
+function setObjectVisibility(it, hide){
+  const key = objectRule(it);
+  if (!OWNER || !key || pendingObject || pendingPrimary || RULES.has(key) === hide) return;
+  if (!hostClick(hide ? 'ruleAdd' : 'ruleDel', key)){ toast('Only works on the Patch Atlas page'); return; }
+  pendingObject = {key, hide, nextIndex: Math.max(0, resultIndex(it.id)), expires: Date.now() + 12000};
+  syncObjectControls();
+}
+function syncObjectControls(){
+  for (const b of document.querySelectorAll('[data-hide-object],[data-show-object]')){
+    b.setAttribute('aria-disabled', String(!!pendingObject));
+    const id = b.dataset.showObject ?? $('dActions').dataset.id;
+    const saving = pendingObject?.key === objectRule(items[+id]);
+    b.textContent = saving ? 'Saving…' : b.hasAttribute('data-hide-object') ? "Don't show object" : 'Show again';
+  }
+}
+function drawHiddenObjects(){
+  const objects = [...new Map(items.filter(it => it.pairOf === undefined && objectHidden(it))
+    .map(it => [objectRule(it), it])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  $('vObjects').innerHTML = objects.length ? objects.map(it =>
+    `<div class="vis-row"><span>${esc(it.name)}<br><small>${esc(it.class || modelPath(it))}</small></span><button type="button" class="btn" data-show-object="${it.id}" aria-label="Show ${esc(it.name)} again">Show again</button></div>`).join('')
+    : '<p class="why">No individual objects hidden.</p>';
+  syncObjectControls();
+}
+// Category and folder rules also apply to the existing list view.
 const folderOf = it => it.img.replace(/^assets\/model-images\//, '').split('/').slice(0, -1);
 function blocked(it){
   if (RULES.has('cat:' + it.category)) return true;
@@ -812,18 +847,19 @@ function blocked(it){
   for (let k = 1; k <= f.length; k++) if (RULES.has('dir:' + f.slice(0, k).join('/'))) return true;
   return false;
 }
-function applyRules(){
+function applyRules(runOptions){
   applyDecals();
   for (const b of $('cats').children) b.hidden = b.dataset.cat !== 'All' && RULES.has('cat:' + b.dataset.cat);
   if (cat !== 'All' && RULES.has('cat:' + cat)){ cat = 'All'; sub = ''; for (const x of $('cats').children) x.setAttribute('aria-pressed', x.dataset.cat === 'All'); }
   if (items.length) drawSubcats();
   $('manage').hidden = !OWNER;
-  if (items.length) run();
+  if (items.length) run(runOptions);
   if ($('vsheet').classList.contains('open')) drawVis();
   listChanged();
 }
 function setRule(key, hide){
-  if (pendingPrimary) { toast('Wait for the photo choice to save'); return; }
+  if (!OWNER) return;
+  if (pendingPrimary || pendingObject) { toast('Wait for the current change to save'); return; }
   if (!hostClick(hide ? 'ruleAdd' : 'ruleDel', key)) { toast('Only works on the Patch Atlas page'); return; }
   if (hide) RULES.add(key); else RULES.delete(key);  // show it straight away; Patch Atlas confirms within a moment
   applyRules();
@@ -850,6 +886,7 @@ function drawVis(){
     return has && op ? row + `<div class="vis-kids">${tree(kid, p, off)}</div>` : row;
   }).join('');
   $('vDirs').innerHTML = tree(root, '', false);
+  drawHiddenObjects();
 }
 function openVis(){ drawVis(); $('vsheet').classList.add('open'); $('vsheet').setAttribute('aria-hidden', 'false'); $('vclose').focus(); }
 function closeVis(){ $('vsheet').classList.remove('open'); $('vsheet').setAttribute('aria-hidden', 'true'); }
@@ -857,6 +894,7 @@ $('manage').addEventListener('click', openVis);
 $('vshade').addEventListener('click', closeVis);
 $('vclose').addEventListener('click', closeVis);
 $('vsheet').addEventListener('change', e => { const c = e.target.closest('[data-rule]'); if (c) setRule(c.dataset.rule, !c.checked); });
+$('vObjects').addEventListener('click', e => { const b = e.target.closest('[data-show-object]'); if (b) setObjectVisibility(items[+b.dataset.showObject], false); });
 $('vsheet').addEventListener('click', e => { const t = e.target.closest('[data-tog]'); if (!t) return; const p = t.dataset.tog; visOpen.has(p) ? visOpen.delete(p) : visOpen.add(p); drawVis(); });
 function primaryButtonState(it){
   const side2 = RULES.has(side2Key(it));
@@ -892,7 +930,7 @@ function refreshPrimaryPhotos(keys){
   }
 }
 function setPrimarySide(it, useSide2){
-  if (!OWNER || pendingPrimary || !alternateSide2(it)) return;
+  if (!OWNER || pendingObject || pendingPrimary || !alternateSide2(it)) return;
   const key = side2Key(it);
   if (RULES.has(key) === useSide2) return;
   if (!hostClick(useSide2 ? 'ruleAdd' : 'ruleDel', key)) { toast('Only works on the Patch Atlas page'); return; }
@@ -901,7 +939,17 @@ function setPrimarySide(it, useSide2){
 }
 setInterval(() => {
   const changes = readHost();
-  let finished = false;
+  let finished = false, objectNext;
+  if (pendingObject){
+    const {key, hide, nextIndex, expires} = pendingObject;
+    const saved = RULES.has(key) === hide;
+    if (saved || !OWNER || Date.now() >= expires){
+      pendingObject = null;
+      syncObjectControls();
+      if (saved) objectNext = {preserve: true, nextIndex};
+      toast(saved ? (hide ? 'Object hidden. Restore it in What’s shown → Hidden objects.' : 'Object shown again') : 'Could not confirm the visibility change. Try again.');
+    }
+  }
   if (pendingPrimary){
     const {key, useSide2, expires} = pendingPrimary;
     const saved = RULES.has(key) === useSide2;
@@ -913,7 +961,7 @@ setInterval(() => {
   }
   if (changes?.rebuild){
     refreshPics();
-    applyRules();
+    applyRules(objectNext);
   } else {
     // Photo choices don't change the results. Keep loaded cards, scroll and focus in place.
     if (changes) refreshPrimaryPhotos(changes.photoKeys);
@@ -980,6 +1028,8 @@ function openItem(id, keepFocus){
     const {next, label} = primaryButtonState(it);
     acts.push(`<button class="btn" data-primary-side="${next}" aria-disabled="${!!pendingPrimary}" title="Change the default photo for everyone">${label}</button>`);
   }
+  if (OWNER && objectRule(it) && !objectHidden(it))
+    acts.push(`<button type="button" class="btn warn" data-hide-object aria-disabled="${!!pendingObject}" title="Owner only: hide the whole listing for everyone. Restore it in What's shown.">${pendingObject?.key === objectRule(it) ? 'Saving…' : "Don't show object"}</button>`);
   if (ADMIN && it.studioImg) acts.push(studioOn(it)
     ? `<button class="btn warn" data-hide title="Admins only: hide this studio photo for everyone">Don't show studio photo</button>`
     : `<button class="btn" data-unhide title="Admins only">Show studio photo again</button>`);
@@ -1226,7 +1276,7 @@ $('cats').addEventListener('click', e => {
 function drawSubcats(){
   const box = $('subcats'), labels = SUBCATS[cat] || [];
   const n = {};
-  for (const it of items) if (it.category === cat && !blocked(it) && it.pairOf === undefined) n[it.sub] = (n[it.sub] || 0) + 1;
+  for (const it of items) if (it.category === cat && !blocked(it) && !objectHidden(it) && it.pairOf === undefined) n[it.sub] = (n[it.sub] || 0) + 1;
   const shown = labels.filter(l => n[l]);
   box.hidden = shown.length < 2;
   box.innerHTML = box.hidden ? '' : [`<button class="cat" aria-pressed="${!sub}" data-sub="">All ${esc(cat.toLowerCase())}</button>`]
@@ -1288,6 +1338,7 @@ $('dActions').addEventListener('click', e => {
   if (b.dataset.copy === 'class') copy(editorSearch(it), 'name for editor search');
   else if (b.dataset.copy === 'model') copy(modelPath(it), 'full model path');
   else if (b.dataset.copy === 'img' && shownPic(it)) copy($('dPhoto').querySelector('img')?.src || imgUrl(shownPic(it)), 'image link');
+  else if ('hideObject' in b.dataset){ setObjectVisibility(it, true); }
   else if ('hide' in b.dataset || 'unhide' in b.dataset){
     const hide = 'hide' in b.dataset;
     if (!hostClick(hide ? 'hide' : 'unhide', it.img)) { toast('Only works on the Patch Atlas page'); return; }
