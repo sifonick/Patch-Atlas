@@ -207,27 +207,27 @@
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 6,
-          "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "maxNativeZoom": 5,
+          "maxZoom": 5,
+          "tilesPerPyramid": 1365
         },
         "roads": {
           "tileTemplate": "tiles/nasdara/roads/{z}/{x}/{y}.webp",
           "format": "image/webp",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 6,
-          "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "maxNativeZoom": 5,
+          "maxZoom": 5,
+          "tilesPerPyramid": 1365
         },
         "buildings": {
           "tileTemplate": "tiles/nasdara/buildings/{z}/{x}/{y}.webp",
           "format": "image/webp",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 6,
-          "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "maxNativeZoom": 5,
+          "maxZoom": 5,
+          "tilesPerPyramid": 1365
         },
         "sat": {
           "tileTemplate": "tiles/nasdara/sat/{z}/{x}/{y}.jpg",
