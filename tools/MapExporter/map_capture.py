@@ -50,6 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 TOOL_VERSION = "map_capture 1"
+STITCH_VERSION = "map_capture stitch 2 (brightness matching, sea glint)"
 MISSION_TEMPLATE = os.path.join(HERE, "map-capture", "init.c")
 FILL = (46, 58, 52)          # same as sat_tiles.py: where there is no imagery
 
@@ -206,16 +207,23 @@ class Ground:
             if cache:
                 os.makedirs(cache_dir, exist_ok=True)
                 np.savez_compressed(cache, h=self.h, cell=self.cell, size=self.size)
+        self.raw = self.h                    # below 0 = sea bed
         self.h = np.maximum(self.h, 0.0)     # the sea: its surface is what the camera sees
         self.n = self.h.shape[0]
 
     def at(self, x, z):
         """Bilinear height at world x, z (arrays). Row r, column c is at x=(c+.5)*cell, z=size-(r+.5)*cell."""
+        return self._interp(self.h, x, z)
+
+    def at_raw(self, x, z):
+        """Like at(), but the sea bed instead of the sea surface (negative under the sea)."""
+        return self._interp(self.raw, x, z)
+
+    def _interp(self, h, x, z):
         c = np.clip(np.asarray(x, np.float64) / self.cell - 0.5, 0, self.h.shape[1] - 1.001)
         r = np.clip((self.size - np.asarray(z, np.float64)) / self.cell - 0.5, 0, self.n - 1.001)
         c0, r0 = np.floor(c).astype(np.int64), np.floor(r).astype(np.int64)
         fc, fr = (c - c0).astype(np.float32), (r - r0).astype(np.float32)
-        h = self.h
         top = h[r0, c0] * (1 - fc) + h[r0, c0 + 1] * fc
         bot = h[r0 + 1, c0] * (1 - fc) + h[r0 + 1, c0 + 1] * fc
         return top * (1 - fr) + bot * fr
@@ -646,6 +654,169 @@ class Captures:
         self.ground = ground or Ground(export, self.folder)
         self.cache = {}
         self.order = []
+        self.gains = {}          # file -> per-channel brightness factor (prepare())
+        self.wfield = None       # sea glare correction (prepare())
+
+    # ---- brightness: each shot's own exposure and the sea's sun glint ------------------------
+
+    def prepare(self, gains=True, water=True):
+        """Work out the brightness corrections. Results are kept in the captures folder."""
+        if gains:
+            self.solve_gains()
+        if water:
+            self.water_field()
+
+    def _cache_key(self):
+        with open(os.path.join(self.folder, "shots.jsonl"), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+
+    def sample(self, s, X, Z):
+        """Colour of shot s at world points X, Z (same-shape arrays): (N, 3) float32 and a valid mask."""
+        G = self.ground.at(X, Z)
+        camx, camy, camz = s["camera"]
+        D = camy - G
+        img = self.image(s)
+        Hh, Ww = img.shape[:2]
+        dx, dz = X - camx, Z - camz
+        u = (self.M[0, 0] * dx + self.M[0, 1] * dz) / D + (Ww - 1) / 2
+        v = (self.M[1, 0] * dx + self.M[1, 1] * dz) / D + (Hh - 1) / 2
+        smp, ok = bilinear(img, u.ravel(), v.ravel())
+        g = self.gains.get(s["file"])
+        if g is not None:
+            smp *= g
+        return smp, ok
+
+    def solve_gains(self, band=60.0, step=2.0, prior=0.05):
+        """One brightness factor per shot and colour channel, so that neighbouring shots agree where
+        they overlap: compare each pair over land along their shared edge (the sea is left out, its glint
+        changes with the view), then solve log-factors for the whole grid at once (least squares, with a
+        light pull towards 1 so the map keeps its overall look)."""
+        path = os.path.join(self.folder, "gains.json")
+        key = self._cache_key()
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            if d.get("key") == key:
+                self.gains = {k: np.array(v, np.float32) for k, v in d["gains"].items()}
+                return
+        self.gains = {}
+        keys = sorted(self.shots)
+        idx = {k: n for n, k in enumerate(keys)}
+        pairs = []
+        for (i, j) in keys:
+            s = self.shots[(i, j)]
+            for di, dj in ((1, 0), (0, 1)):
+                t = self.shots.get((i + di, j + dj))
+                if not t:
+                    continue
+                cx0, cz0, cx1, cz1 = s["cell"]
+                if di:
+                    X, Z = np.arange(cx1 - band, cx1 + band, step), np.arange(cz0, cz1, step)
+                else:
+                    X, Z = np.arange(cx0, cx1, step), np.arange(cz1 - band, cz1 + band, step)
+                XX, ZZ = np.meshgrid(X, Z)
+                land = (self.ground.at_raw(XX, ZZ) > 1.0).ravel()
+                if land.mean() < 0.15:
+                    continue
+                a, oka = self.sample(s, XX, ZZ)
+                b, okb = self.sample(t, XX, ZZ)
+                m = oka & okb & land
+                if m.sum() < 400:
+                    continue
+                pairs.append((idx[(i, j)], idx[(i + di, j + dj)],
+                              np.log(b[m].mean(0) + 1.0) - np.log(a[m].mean(0) + 1.0), min(1.0, m.sum() / 5000)))
+        n = len(keys)
+        log(f"Brightness: {len(pairs)} overlapping pairs over land")
+        A = np.zeros((len(pairs) + n, n))
+        for r, (p, q, _, w) in enumerate(pairs):
+            A[r, p], A[r, q] = w, -w          # log g_p - log g_q = log mean_q - log mean_p
+        A[len(pairs):, :] = np.eye(n) * prior
+        sol = np.zeros((n, 3))
+        for c in range(3):
+            b = np.zeros(len(pairs) + n)
+            b[:len(pairs)] = [d[c] * w for (_, _, d, w) in pairs]
+            sol[:, c] = np.linalg.lstsq(A, b, rcond=None)[0]
+        sol -= np.median(sol, axis=0)
+        sol = np.clip(sol, -0.4, 0.4)
+        self.gains = {self.shots[k]["file"]: np.exp(sol[idx[k]]).astype(np.float32) for k in keys}
+        g = np.exp(sol)
+        log(f"Brightness: factors {g.min():.2f} - {g.max():.2f} (median 1.00)")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"key": key, "gains": {k: v.tolist() for k, v in self.gains.items()}}, f)
+
+    @staticmethod
+    def _blur(a, r):
+        """Three box blurs of radius r pixels along both axes (close to a Gaussian), edge-clamped."""
+        for axis in (0, 1):
+            for _ in range(3):
+                pad = [(0, 0)] * a.ndim
+                pad[axis] = (r + 1, r)
+                c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis, dtype=np.float64)
+                n = a.shape[axis]
+                hi = np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=axis)
+                lo = np.take(c, np.arange(0, n), axis=axis)
+                a = ((hi - lo) / (2 * r + 1)).astype(np.float32)
+        return a
+
+    def water_mask(self, X, Z):
+        """1 on open sea (more than 2.5 m deep), fading to 0 at the shore."""
+        return np.clip((-self.ground.at_raw(X, Z) - 0.5) / 2.0, 0, 1).astype(np.float32)
+
+    def water_field(self, mpp=8.0, radius_m=24.0):
+        """Sun glint on the sea changes across every shot, which leaves stripes at shot edges. Render
+        the sea coarsely, measure its brightness smoothed over ~50 m (sea pixels only), and keep the
+        factor that brings it to the sea's overall colour."""
+        path = os.path.join(self.folder, "water_field.npz")
+        key = self._cache_key() + f"-{mpp}-{radius_m}"
+        if os.path.exists(path):
+            d = np.load(path)
+            if str(d["key"]) == key:
+                self.wfield, self.wmpp = d["field"], float(d["mpp"])
+                return
+        size = self.ground.size
+        n = int(math.ceil(size / mpp))
+        log(f"Sea: measuring glint on a {n} x {n} overview")
+        self.wfield = None
+        img = self.render(0.0, size, mpp, n, n).astype(np.float32)
+        X = (np.arange(n) + 0.5) * mpp
+        Z = size - (np.arange(n) + 0.5) * mpp
+        XX, ZZ = np.meshgrid(X, Z)
+        w = self.water_mask(XX, ZZ)
+        w = (w >= 1.0).astype(np.float32)               # measure only well away from the shore
+        r = max(1, int(round(radius_m / mpp)))
+        wb = self._blur(w, r)
+        field = np.ones((n, n, 3), np.float32)
+        sea = w > 0
+        if sea.sum() > 100:
+            target = np.median(img[sea], axis=0)
+            for c in range(3):
+                sm = self._blur(img[:, :, c] * w, r) / np.maximum(wb, 1e-4)
+                f = np.where(wb > 0.05, target[c] / np.maximum(sm, 1.0), 1.0)
+                field[:, :, c] = np.clip(f, 0.5, 2.0)
+            log(f"Sea: target colour {target.round(0).tolist()}, factors {field[sea].min():.2f} - {field[sea].max():.2f}")
+        # spread the factors a little past the measured sea so the shore fade has values to use
+        for c in range(3):
+            num = self._blur((field[:, :, c] - 1) * (wb > 0.05), r)
+            den = self._blur((wb > 0.05).astype(np.float32), r)
+            field[:, :, c] = np.where(wb > 0.05, field[:, :, c], 1 + num / np.maximum(den, 1e-3))
+        self.wfield, self.wmpp = field, mpp
+        np.savez_compressed(path, field=field, mpp=mpp, key=key)
+
+    def _apply_water(self, out, x0, z_top, mpp):
+        h, w = out.shape[:2]
+        X = x0 + (np.arange(w) + 0.5) * mpp
+        Z = z_top - (np.arange(h) + 0.5) * mpp
+        XX, ZZ = np.meshgrid(X, Z)
+        wm = self.water_mask(XX, ZZ)
+        if not wm.any():
+            return out
+        n = self.wfield.shape[0]
+        c = np.clip(XX / self.wmpp - 0.5, 0, n - 1.001)
+        r = np.clip((self.ground.size - ZZ) / self.wmpp - 0.5, 0, n - 1.001)
+        f, _ = bilinear(self.wfield, c.ravel(), r.ravel())   # the field as an image: (n, n, 3)
+        f = f.reshape(h, w, 3)
+        k = 1 + wm[:, :, None] * (f - 1)
+        return np.clip(out.astype(np.float32) * k + 0.5, 0, 255).astype(np.uint8)
 
     def image(self, s):
         k = s["file"]
@@ -683,15 +854,7 @@ class Captures:
             wz = np.clip((np.minimum(Z - cz0, cz1 - Z) + f) / (2 * f), 0, 1)
             wgt = (wz[:, None] * wx[None, :]).astype(np.float32)
             XX, ZZ = np.meshgrid(X, Z)
-            G = self.ground.at(XX, ZZ)
-            camx, camy, camz = s["camera"]
-            D = camy - G
-            img = self.image(s)
-            Hh, Ww = img.shape[:2]
-            dx, dz = XX - camx, ZZ - camz
-            u = (self.M[0, 0] * dx + self.M[0, 1] * dz) / D + (Ww - 1) / 2
-            v = (self.M[1, 0] * dx + self.M[1, 1] * dz) / D + (Hh - 1) / 2
-            smp, ok = bilinear(img, u.ravel(), v.ravel())
+            smp, ok = self.sample(s, XX, ZZ)
             wv = wgt.ravel() * ok
             acc[q0:q1, p0:p1] += (smp * wv[:, None]).reshape(q1 - q0, p1 - p0, 3)
             wsum[q0:q1, p0:p1] += wv.reshape(q1 - q0, p1 - p0)
@@ -699,11 +862,13 @@ class Captures:
         out[:] = FILL
         has = wsum > 1e-4
         out[has] = np.clip(acc[has] / wsum[has][:, None] + 0.5, 0, 255).astype(np.uint8)
+        if self.wfield is not None:
+            out = self._apply_water(out, x0, z_top, mpp)
         return out
 
 
 def build_capture_tiles(captures_folder, size, out_root, max_zoom=6, report=None, quality=90, sharpen=False,
-                        export=None, ground=None):
+                        export=None, ground=None, even=True):
     """Write maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg under out_root from top-down captures.
     Returns (number of max-zoom tiles written, provenance dict)."""
     from sat_tiles import _save_jpg, _sharpen, build_pyramid
@@ -711,6 +876,7 @@ def build_capture_tiles(captures_folder, size, out_root, max_zoom=6, report=None
     cap = Captures(captures_folder, ground=ground, export=export)
     if abs(float(cap.meta["worldSizeMetres"]) - size) > 1:
         raise ValueError(f"the captures are of a {cap.meta['worldSizeMetres']} m world, this map is {size} m")
+    cap.prepare(gains=even, water=even)
     cov = cap.coverage(size)
     n = 2 ** max_zoom
     S = 256 * n
@@ -739,9 +905,12 @@ def build_capture_tiles(captures_folder, size, out_root, max_zoom=6, report=None
         "metresPerPixel": round(meta["calibration"]["metresPerPixel"], 4),
         "tool": meta.get("tool"), "toolCommit": meta.get("toolCommit"),
         "processing": "ortho-rectified with the exported terrain heights, blended at shot edges, "
+                      + ("brightness matched between neighbouring shots (one factor per shot, solved over the grid), "
+                         "sea sun glint evened out (smoothed sea brightness brought to the sea's median colour), " if even else "")
+                      + 
                       f"XYZ tiles z0-{max_zoom}, JPEG quality {quality}{', sharpened' if sharpen else ''}",
         "shotsManifest": "shots.jsonl (camera position, exposure and SHA-256 of every screenshot)",
-        "shotsManifestSha256": manifest_sha, "capturesFolder": cap.folder,
+        "shotsManifestSha256": manifest_sha, "capturesFolder": cap.folder, "stitch": STITCH_VERSION,
         "notGameFiles": True,
     }
     rep.append(f"Satellite: {len(cap.shots)} top-down in-game screenshots ({cov:.0%} of the map) from {cap.folder}, "
@@ -754,6 +923,7 @@ def build_capture_tiles(captures_folder, size, out_root, max_zoom=6, report=None
 
 def cmd_preview(a):
     cap = Captures(a.captures, export=a.export)
+    cap.prepare(gains=not a.no_gains, water=not a.no_water)
     size = cap.ground.size
     x0, z0, x1, z1 = a.area or [min(s["cell"][0] for s in cap.shots.values()), min(s["cell"][1] for s in cap.shots.values()),
                                 max(s["cell"][2] for s in cap.shots.values()), max(s["cell"][3] for s in cap.shots.values())]
@@ -815,6 +985,8 @@ def main():
     p.add_argument("--mpp", type=float, help="metres per pixel (default: the capture's)")
     p.add_argument("--feather", type=float, default=40.0, help="metres blended at shot edges (default 40)")
     p.add_argument("--grid", action="store_true", help="draw the shot edges")
+    p.add_argument("--no-gains", action="store_true", help="don't match brightness between shots")
+    p.add_argument("--no-water", action="store_true", help="don't even out the sea's glint")
     p.add_argument("--out", required=True)
 
     t = sub.add_parser("tiles", help="write sat/{z}/{x}/{y}.jpg tiles")
