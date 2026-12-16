@@ -227,6 +227,10 @@ class Ground:
             return float(self.at(np.array([(x0 + x1) / 2]), np.array([(z0 + z1) / 2]))[0])
         return float(self.h[r0:r1, c0:c1].max())
 
+    def min_in(self, x0, z0, x1, z1):
+        xs, zs = np.meshgrid(np.linspace(x0, x1, 24), np.linspace(z0, z1, 24))
+        return float(self.at(xs, zs).min())
+
     def mean_in(self, x0, z0, x1, z1):
         xs, zs = np.meshgrid(np.linspace(x0, x1, 24), np.linspace(z0, z1, 24))
         return float(self.at(xs, zs).mean())
@@ -250,7 +254,7 @@ class Mission:
             if os.path.exists(p):
                 os.remove(p)
 
-    def shot(self, x, y, z, fov, settle, eye, timeout=90):
+    def shot(self, x, y, z, fov, settle, eye, view=2000.0, timeout=90):
         """Move the camera; returns the mission's ready line as a dict, or None on timeout."""
         self.seq += 1
         seq = str(self.seq)
@@ -258,7 +262,7 @@ class Mission:
             os.remove(self.ready)
         tmp = self.cmd + ".tmp"
         with open(tmp, "w") as f:
-            f.write(f"shot|{seq}|{x:.3f}|{y:.3f}|{z:.3f}|{fov:.6f}|{settle:.2f}|{eye:.6f}\n")
+            f.write(f"shot|{seq}|{x:.3f}|{y:.3f}|{z:.3f}|{fov:.6f}|{settle:.2f}|{eye:.6f}|{view:.0f}\n")
         os.replace(tmp, self.cmd)
         t0 = time.time()
         while time.time() - t0 < timeout:
@@ -548,7 +552,11 @@ def cmd_capture(a):
             x0, z0 = i * a.cell, j * a.cell
             cx, cz = x0 + a.cell / 2, z0 + a.cell / 2
             y = ground.max_in(x0, z0, x0 + a.cell, z0 + a.cell) + a.alt
-            r = m.shot(cx, y, cz, fov, a.settle, eye)
+            # draw only as far as the shot needs: the farthest corner of the picture plus a margin
+            # (a long view distance loads every tree for kilometres and runs the game out of memory)
+            depth = y - ground.min_in(cx - a.cell, cz - a.cell, cx + a.cell, cz + a.cell)
+            view = 1.3 * depth * math.sqrt(1 + (math.hypot(W, H) / 2 / abs(cal["M"][0][0])) ** 2)
+            r = m.shot(cx, y, cz, fov, a.settle, eye, view)
             if r is None or not find_dayz_window():
                 if restarts >= a.max_restarts or not a.launch:
                     log("The game stopped answering. Stopping; run the same command again to carry on.")

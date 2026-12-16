@@ -7,7 +7,7 @@
 //
 // Files in the profile folder ($profile: = %LOCALAPPDATA%\DayZ):
 //   pa_mapcap_cmd.txt    in:  one command, deleted once read:
-//                               shot|seq|x|y|z|fovRadians|settleSeconds|eyeAccom   (eyeAccom < 0 = automatic)
+//                               shot|seq|x|y|z|fovRadians|settleSeconds|eyeAccom|viewDistance   (eyeAccom < 0 = automatic)
 //                               quit
 //   pa_mapcap_ready.txt  out: seq|x|y|z|fov|eyeAccomInUse|groundY   (the camera is there: take the picture)
 //   pa_mapcap_alive.txt  out: rewritten every 2 seconds while the mission runs ("alive|<seconds>")
@@ -15,7 +15,8 @@
 
 const int   PMC_HOUR = 12;          // time of day (midday: short shadows)
 const int   PMC_MINUTE = 0;
-const float PMC_VIEW_DISTANCE = 6000.0;
+const float PMC_TERRAIN_VIEW = 6000.0;
+const float PMC_VIEW_DISTANCE = 2000.0;   // until a shot says how far it needs (kept small: memory)
 
 class CustomMission: MissionGameplay
 {
@@ -30,6 +31,7 @@ class CustomMission: MissionGameplay
 	protected string m_PmcReady;
 	protected float m_PmcEyeAccom = -1;
 	protected float m_PmcRunTime;
+	protected float m_PmcView = PMC_VIEW_DISTANCE;
 
 	override void OnUpdate(float timeslice)
 	{
@@ -104,8 +106,10 @@ class CustomMission: MissionGameplay
 		World world = GetGame().GetWorld();
 		world.SetTimeMultiplier(0);
 		world.SetDate(2026, 6, 15, PMC_HOUR, PMC_MINUTE);
-		world.SetViewDistance(PMC_VIEW_DISTANCE);
-		world.SetObjectViewDistance(PMC_VIEW_DISTANCE);
+		// Terrain to the horizon (a short view distance brings the distance haze into the picture);
+		// objects - millions of trees - only as far as the shot needs, or the game runs out of memory.
+		world.SetViewDistance(PMC_TERRAIN_VIEW);
+		world.SetObjectViewDistance(m_PmcView);
 		Weather weather = GetGame().GetWeather();
 		weather.MissionWeather(true);
 		weather.GetOvercast().Set(0, 0, 0);
@@ -209,6 +213,8 @@ class CustomMission: MissionGameplay
 		float fov = parts[5].ToFloat();
 		m_PmcSettle = parts[6].ToFloat();
 		m_PmcEyeAccom = parts[7].ToFloat();
+		if (parts.Count() >= 9 && parts[8].ToFloat() > 100)
+			m_PmcView = parts[8].ToFloat();
 		// The game syncs its own clock after loading, so midday is set again before every shot.
 		PmcKeepLook();
 		// Exposure: left to the game unless a fixed value is given. (SetEyeAccom(-1) does not mean
