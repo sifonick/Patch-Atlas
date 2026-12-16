@@ -111,7 +111,45 @@ map's mod folders are:
 Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle" --sat-from "D:\SteamLibrary\steamapps\workshop\content\221100\<map id>"
 ```
 
-## Satellite image
+## Satellite image from top-down screenshots (for packs that will be shared)
+
+Under the content compliance plan the satellite layer must come from **top-down in-game
+screenshots**, not from the game's texture files (PAA-derived imagery is excluded).
+`map_capture.py` takes them:
+
+1. Export the map as usual (heights are needed to line the shots up).
+2. With Steam running and nothing covering the screen:
+   ```
+   py -3 map_capture.py capture --export Exports\chernarusplus --launch
+   ```
+   This starts DayZ offline in a window on a small mission (`map-capture/init.c`) that hides the
+   HUD, holds midday and clear weather and points a camera straight down. The script steps it over a
+   grid of 400 m cells, 1500 m above the highest ground in each, and saves a screenshot of the game
+   window per cell in `Exports\<world>\captures\shots\`, with the camera position, exposure reading and
+   SHA-256 of each in `shots.jsonl`. It calibrates itself first (moves the camera 60 m east and north
+   over land and measures how far the picture moves), then aims for 0.5 m per pixel.
+   Chernarus is about 1,500 shots at 3-4 seconds each.
+   * Keep the DayZ window uncovered: anything over it ends up in the shots. Windowed/borderless only.
+   * To stop: create `STOP.txt` in the captures folder (or Ctrl+C). Run the same command again to carry
+     on; shots already saved are skipped. If the game stops answering, `--launch` restarts it.
+   * `--area X0 Z0 X1 Z1` captures only part of the map (for a test); `--cell`, `--alt` and `--gsd`
+     change the grid, height and detail.
+3. Check it: `py -3 map_capture.py preview --captures Exports\chernarusplus\captures --area 6000 1600 7600 3200 --out preview.jpg`
+   (`--grid` draws the shot edges).
+4. Build the pack from it:
+   ```
+   py -3 build_atlas_pack.py Exports\chernarusplus --tiles --map-name Chernarus --sat-from-captures Exports\chernarusplus\captures
+   ```
+   Each output pixel is projected into the shot that covers it using the exported ground height there
+   (ortho-rectification), and neighbouring shots are blended over 40 m at their edges.
+   `pack.json` gets a `provenance.satellite` record (method, game version, capture dates, shot count,
+   tool commit, processing, hash of `shots.jsonl`), and `report.txt` says where the imagery came from.
+
+Known limits: trees and tall buildings lean slightly outward near shot edges (at most about 2 m at
+1500 m up); the sea shows sun glint that changes across each shot, which leaves faint bands on open
+water.
+
+## Satellite image from the map's files (PAA-derived: not for shared packs)
 
 Every DayZ terrain carries its own satellite image: the map maker's satellite texture is cut into
 overlapping squares (`<world>\data\layers\s_XXX_YYY_lco.paa`), and each square's terrain material

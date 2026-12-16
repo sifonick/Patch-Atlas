@@ -26,7 +26,8 @@ Output, inside <export folder>/pack/ and zipped as PatchAtlas-<id>-pack.zip:
     maps/<id>/elevation/<id>_height16.png      full-resolution 16-bit heightmap
     with --tiles also:
     maps/atlas/tiles/<id>/{topo,roads,buildings}/{z}/{x}/{y}.(jpg|webp)
-    maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg  the map's own satellite image, when its PBOs are found
+    maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg  satellite image: from top-down screenshots (--sat-from-captures),
+                                             else from the map's PBOs when found (PAA-derived)
     maps/atlas/tile-manifest-<id>.json         manifest entry for the tiles above
 
 Requires Python 3.9+, numpy and Pillow:  py -3 -m pip install numpy pillow
@@ -1101,6 +1102,9 @@ def main():
                     help="with --tiles: mod folders (or .pbo files) holding the map, separated by ';', to take its "
                          "satellite image from (default: the folders listed in <export>/mods.txt)")
     ap.add_argument("--no-sat", action="store_true", help="with --tiles: skip the satellite layer")
+    ap.add_argument("--sat-from-captures", metavar="FOLDER",
+                    help="with --tiles: build the satellite layer from top-down in-game screenshots taken with "
+                         "map_capture.py (its captures folder) instead of reading the map's PBOs")
     ap.add_argument("--sat-quality", type=int, default=90, help="JPEG quality of the satellite tiles, 1-95 (default 90)")
     ap.add_argument("--sat-sharpen", action="store_true", help="lightly sharpen the satellite image (crisper edges)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
@@ -1276,12 +1280,33 @@ def main():
             sat_src = sat_sources(exp, a.sat_from)
             if a.no_sat:
                 pass
+            elif a.sat_from_captures:
+                from map_capture import Ground, build_capture_tiles
+                try:
+                    cap_dir = os.path.abspath(a.sat_from_captures)
+                    n_sat, prov = build_capture_tiles(cap_dir, exp.size, root, a.max_zoom, report,
+                                                      max(1, min(95, a.sat_quality)), a.sat_sharpen,
+                                                      ground=Ground(exp.folder, cap_dir))
+                    pack.setdefault("provenance", {})["satellite"] = prov
+                except Exception as e:
+                    shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
+                    n_sat = 0
+                    report.append(f"Satellite: captures could not be used ({type(e).__name__}: {e}); the pack has no sat layer.")
+                    log(f"Satellite: failed ({e})")
             elif not sat_src:
                 report.append("Satellite: no map folders given (--sat-from or mods.txt), so the pack has no sat layer.")
             else:
                 try:
                     n_sat = build_sat_tiles(sat_src, exp.world, exp.size, root, a.max_zoom, report,
                                             max(1, min(95, a.sat_quality)), a.sat_sharpen)
+                    if n_sat:
+                        pack.setdefault("provenance", {})["satellite"] = {
+                            "method": "PAA-derived imagery: the map's satellite textures read from its PBO files",
+                            "notGameFiles": False,
+                            "note": "Game texture conversion. Excluded under the content compliance plan; "
+                                    "use --sat-from-captures or --no-sat for packs that will be shared."}
+                        report.append("Satellite: WARNING this layer was converted from the game's own texture files "
+                                      "(PAA-derived). Use --sat-from-captures or --no-sat for a pack to be shared.")
                 except Exception as e:  # imagery is a bonus: never lose the rest of the pack over it
                     shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
                     report.append(f"Satellite: failed ({type(e).__name__}: {e}); the pack has no sat layer.")
