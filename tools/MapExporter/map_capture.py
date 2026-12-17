@@ -248,6 +248,40 @@ class Ground:
         return float(self.at(xs, zs).mean())
 
 
+def shot_height(ground, x0, z0, cell, alt, fov, W, H, max_range=1550.0, min_alt=300.0):
+    """Camera height for the shot of the cell at x0, z0.
+
+    Normally the camera sits `alt` metres above the highest ground in the cell. On a hill the
+    low corners of the picture then end up more than ~1.6 km away, and DayZ stops drawing trees
+    beyond that, so the corners come out bare. In that case the camera is lowered until the
+    farthest corner of the picture is within `max_range` metres, but never below `min_alt`
+    above the highest ground. Returns (camera y, farthest slant range in metres)."""
+    cx, cz = x0 + cell / 2, z0 + cell / 2
+    hi = ground.max_in(x0, z0, x0 + cell, z0 + cell)
+    gc = ground.mean_in(cx - cell / 2, cz - cell / 2, cx + cell / 2, cz + cell / 2)
+    lo = ground.min_in(cx - cell, cz - cell, cx + cell, cz + cell)
+    # horizontal reach of the picture's corner per metre of height (vertical fov, picture aspect)
+    k = math.tan(fov / 2) * math.sqrt(1 + (W / H) ** 2)
+
+    def far(y):
+        d = max(0.0, (y - gc)) * k          # horizontal distance to the far corner
+        return math.hypot(d, y - lo)        # slant distance, from the camera to the lowest ground
+
+    y = hi + alt
+    if far(y) <= max_range:
+        return y, far(y)
+    floor = hi + min_alt
+    lo_y, hi_y = min(floor, y), y
+    for _ in range(40):                     # bisect: far() rises with y
+        mid = (lo_y + hi_y) / 2
+        if far(mid) <= max_range:
+            lo_y = mid
+        else:
+            hi_y = mid
+    y = max(floor, lo_y)
+    return y, far(y)
+
+
 # --------------------------------------------------------------------------- talking to the mission
 
 class Mission:
@@ -563,7 +597,9 @@ def cmd_capture(a):
             i, j = todo[k]
             x0, z0 = i * a.cell, j * a.cell
             cx, cz = x0 + a.cell / 2, z0 + a.cell / 2
-            y = ground.max_in(x0, z0, x0 + a.cell, z0 + a.cell) + a.alt
+            y, slant = shot_height(ground, x0, z0, a.cell, a.alt, fov, W, H)
+            if y < ground.max_in(x0, z0, x0 + a.cell, z0 + a.cell) + a.alt - 0.5:
+                log(f"Shot {i},{j}: on a hill, camera lowered to {y:.0f} m (far corner {slant:.0f} m away).")
             # draw only as far as the shot needs: the farthest corner of the picture plus a margin
             # (a long view distance loads every tree for kilometres and runs the game out of memory)
             depth = y - ground.min_in(cx - a.cell, cz - a.cell, cx + a.cell, cz + a.cell)
