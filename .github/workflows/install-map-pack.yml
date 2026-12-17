@@ -4,7 +4,8 @@
 # map pack" box uploads the pack zip in parts and starts this workflow with their links.
 # This job joins the parts, checks the pack, copies it into the repo under the website's
 # key for that map (tools/MapPackInstaller/install_map_pack.py), commits it to main,
-# republishes GitHub Pages and then tells the website the result, so the website can set
+# then tells the website the result (the website reads the files through jsDelivr; GitHub
+# Pages is no longer republished after installs), so the website can set
 # up the map's layer (terrain, buildings, roads, place names) without any manual steps.
 #
 # One-time setup (repo Settings > Secrets and variables > Actions):
@@ -185,13 +186,6 @@ jobs:
           python3 -I tools/MapPackInstaller/publish_private_imagery.py activate "$RUNNER_TEMP/private-sat" \
             --public-base "https://cdn.jsdelivr.net/gh/$REPO@$SHA/maps/atlas/" --manifest maps/atlas/tile-manifest.json
           echo uploaded > "$RUNNER_TEMP/private-status"
-
-      - name: Republish GitHub Pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bash tools/MapPackInstaller/report_progress.sh MP-06 92 "Publishing the map files."
-          gh workflow run pages.yml --repo "$REPO" --ref main || echo "::warning::Couldn't start the Pages workflow"
 
       - name: Tell the website
         if: always() && env.CALLBACK != ''
