@@ -50,7 +50,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 TOOL_VERSION = "map_capture 1"
-STITCH_VERSION = "map_capture stitch 2 (brightness matching, sea glint)"
+STITCH_VERSION = "map_capture stitch 3 (overlap alignment, brightness matching, sea glint)"
+REGISTER_VERSION = 1
 MISSION_TEMPLATE = os.path.join(HERE, "map-capture", "init.c")
 FILL = (46, 58, 52)          # same as sat_tiles.py: where there is no imagery
 
@@ -659,11 +660,127 @@ class Captures:
         self.order = []
         self.gains = {}          # file -> per-channel brightness factor (prepare())
         self.wfield = None       # sea glare correction (prepare())
+        self.reg = None          # alignment correction (register()): global 2x2 G and per-shot offsets
+        self.reg_t = {}
+
+    # ---- alignment: neighbouring shots must show the same ground at the same place -------------
+
+    def pair_offset(self, s, t, di, mpp=1.0, block=112.0, along=None):
+        """How far the picture of shot t sits from shot s where they overlap (t is the east neighbour
+        when di, else the north one). Matches blocks of land along the shared edge. Returns a list of
+        (dx_m, dz_m, peak, colour_step, where) per usable block: (dx, dz) is the content shift from s to t
+        in metres (east, north), colour_step the largest per-channel difference of the block means."""
+        cx0, cz0, cx1, cz1 = s["cell"]
+        out = []
+        side = cx1 - cx0
+        block = min(block, 0.9 * side)
+        along = along or (-side / 3, 0.0, side / 3)      # three blocks along the shared edge
+        n = int(round(block / mpp))
+        for off in along:
+            xc, zc = (cx1, (cz0 + cz1) / 2 + off) if di else ((cx0 + cx1) / 2 + off, cz1)
+            X = xc - block / 2 + (np.arange(n) + 0.5) * mpp
+            Z = zc + block / 2 - (np.arange(n) + 0.5) * mpp
+            XX, ZZ = np.meshgrid(X, Z)
+            land = self.ground.at_raw(XX, ZZ) > 1.0
+            if land.mean() < 0.8:
+                continue              # the sea moves between shots: no use for matching
+            a, oka = self.sample(s, XX, ZZ)
+            b, okb = self.sample(t, XX, ZZ)
+            ok = (oka & okb).reshape(n, n)
+            if ok.mean() < 0.85:
+                continue
+            a = a.reshape(n, n, 3); b = b.reshape(n, n, 3)
+            ga, gb = gray(a), gray(b)
+            if ga.std() < 3 or gb.std() < 3:
+                continue              # flat ground: nothing to match on
+            du, dv, peak = phase_shift(ga, gb)
+            m = ok & land
+            step = float(np.abs(a[m].mean(0) - b[m].mean(0)).max())
+            out.append((du * mpp, -dv * mpp, peak, step, (float(xc), float(zc))))
+        return out
+
+    def neighbour_pairs(self):
+        for (i, j), s in sorted(self.shots.items()):
+            for di, dj in ((1, 0), (0, 1)):
+                t = self.shots.get((i + di, j + dj))
+                if t:
+                    yield (i, j), (i + di, j + dj), s, t, di
+
+    def register(self, min_peak=0.08):
+        """Correct where each shot's pixels land on the map, from the shots themselves.
+
+        The capture measures the camera's scale once, from three calibration shots; a small error there
+        (a few percent) puts neighbouring shots metres apart at their shared edge, which the blend turns
+        into doubled, smeared ground. Here every overlap is matched, and one correction for the whole
+        set (G, a 2x2 matrix: scale, stretch and turn) plus a small offset for each shot are solved so
+        the overlaps agree: a shot is read at (X, Z) - G (X - cam, Z - cam) - offset."""
+        path = os.path.join(self.folder, "registration.json")
+        self.reg = None
+        key = self._cache_key() + f"-r{REGISTER_VERSION}"
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            if d.get("key") == key:
+                self.reg = np.array(d["G"], np.float64)
+                self.reg_t = {k: tuple(v) for k, v in d["offsets"].items()}
+                return d
+        keys = sorted(self.shots)
+        idx = {k: n for n, k in enumerate(keys)}
+        meas = []
+        log(f"Alignment: matching the overlaps of {len(keys)} shots")
+        for ka, kb, s, t, di in self.neighbour_pairs():
+            for dx, dz, peak, _, _ in self.pair_offset(s, t, di):
+                if peak >= min_peak:
+                    ca, cb = s["camera"], t["camera"]
+                    meas.append((idx[ka], idx[kb], dx, dz, cb[0] - ca[0], cb[2] - ca[2], min(1.0, peak / 0.2)))
+        if len(meas) < 20:
+            log(f"Alignment: only {len(meas)} usable overlaps; left as captured")
+            return None
+        n = len(keys)
+        # content shift s -> t = e_s - e_t, e_k(P) = G (P - cam_k) + o_k  =>  shift = G (cam_t - cam_s) + o_s - o_t
+        use = np.ones(len(meas), bool)
+        for rnd in range(3):
+            rows = [m for m, u in zip(meas, use) if u]
+            nr = len(rows)
+            A = np.zeros((2 * nr + 2 * n, 4 + 2 * n))
+            b = np.zeros(2 * nr + 2 * n)
+            for r, (p, q, dx, dz, ex, ez, w) in enumerate(rows):
+                for c, val in ((0, dx), (1, dz)):
+                    e = 2 * r + c
+                    A[e, 2 * c] = ex * w; A[e, 2 * c + 1] = ez * w
+                    A[e, 4 + 2 * p + c] += w; A[e, 4 + 2 * q + c] -= w
+                    b[e] = val * w
+            A[2 * nr:, 4:] = np.eye(2 * n) * 0.3           # offsets stay small unless the overlaps need them
+            x = np.linalg.lstsq(A, b, rcond=None)[0]
+            G = x[:4].reshape(2, 2)
+            off = x[4:].reshape(n, 2)
+            res = np.array([np.hypot(G[0] @ (ex, ez) + off[p, 0] - off[q, 0] - dx,
+                                     G[1] @ (ex, ez) + off[p, 1] - off[q, 1] - dz)
+                            for (p, q, dx, dz, ex, ez, w) in meas])
+            new = res < max(3.0, 4 * np.median(res[use]))
+            if (new == use).all():
+                break
+            use = new
+        before = np.array([np.hypot(dx, dz) for (_, _, dx, dz, _, _, _) in meas])
+        self.reg = G
+        self.reg_t = {self.shots[k]["file"]: (float(off[idx[k], 0]), float(off[idx[k], 1])) for k in keys}
+        info = {"key": key, "G": G.tolist(), "offsets": {k: list(v) for k, v in self.reg_t.items()},
+                "overlaps": len(meas), "used": int(use.sum()),
+                "mismatchBeforeMedian": round(float(np.median(before)), 2),
+                "mismatchAfterMedian": round(float(np.median(res[use])), 2),
+                "scaleEast": round(1 - G[0, 0], 5), "scaleNorth": round(1 - G[1, 1], 5)}
+        log(f"Alignment: {len(meas)} overlap matches; edge mismatch {info['mismatchBeforeMedian']:.1f} m -> "
+            f"{info['mismatchAfterMedian']:.1f} m (scale east x{info['scaleEast']:.4f}, north x{info['scaleNorth']:.4f})")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(info, f)
+        return info
 
     # ---- brightness: each shot's own exposure and the sea's sun glint ------------------------
 
-    def prepare(self, gains=True, water=True):
-        """Work out the brightness corrections. Results are kept in the captures folder."""
+    def prepare(self, gains=True, water=True, align=True):
+        """Work out the alignment and brightness corrections. Results are kept in the captures folder."""
+        if align:
+            self.register()
         if gains:
             self.solve_gains()
         if water:
@@ -671,7 +788,11 @@ class Captures:
 
     def _cache_key(self):
         with open(os.path.join(self.folder, "shots.jsonl"), "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()[:16]
+            h = hashlib.sha256(f.read())
+        h.update(json.dumps(sorted(self.shots)).encode())     # retaken shots change the set
+        if self.reg is not None:
+            h.update(json.dumps(self.reg.tolist()).encode())
+        return h.hexdigest()[:16]
 
     def sample(self, s, X, Z):
         """Colour of shot s at world points X, Z (same-shape arrays): (N, 3) float32 and a valid mask."""
@@ -681,6 +802,10 @@ class Captures:
         img = self.image(s)
         Hh, Ww = img.shape[:2]
         dx, dz = X - camx, Z - camz
+        if self.reg is not None:      # where the shot really shows (X, Z): see register()
+            t = self.reg_t.get(s["file"], (0.0, 0.0))
+            g = self.reg
+            dx, dz = dx - (g[0, 0] * dx + g[0, 1] * dz) - t[0], dz - (g[1, 0] * dx + g[1, 1] * dz) - t[1]
         u = (self.M[0, 0] * dx + self.M[0, 1] * dz) / D + (Ww - 1) / 2
         v = (self.M[1, 0] * dx + self.M[1, 1] * dz) / D + (Hh - 1) / 2
         smp, ok = bilinear(img, u.ravel(), v.ravel())
@@ -870,16 +995,50 @@ class Captures:
         return out
 
 
+class CaptureQAFailed(RuntimeError):
+    pass
+
+
+def capture_qa(cap, planned=None, recheck=False):
+    """The shot check (shot_qa.py) for these captures: reuses qa/qa.json while the shots are unchanged."""
+    import shot_qa
+    p = os.path.join(cap.folder, "qa", "qa.json")
+    if not recheck and os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            res = json.load(f)
+        if res.get("shotsManifestSha256") == cap._cache_key() and res.get("tool") == shot_qa.QA_VERSION:
+            log(f"Check: using the check from {res['checked']} ({res['status']})")
+            return res
+    return shot_qa.check(cap, planned=planned, log=log)
+
+
+def planned_cells(cap):
+    meta = cap.meta
+    return plan_cells(meta.get("area") or [0, 0, meta["worldSizeMetres"], meta["worldSizeMetres"]],
+                      float(meta["cellMetres"]), meta["worldSizeMetres"])
+
+
 def build_capture_tiles(captures_folder, size, out_root, max_zoom=6, report=None, quality=90, sharpen=False,
-                        export=None, ground=None, even=True):
+                        export=None, ground=None, even=True, accept_qa=False):
     """Write maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg under out_root from top-down captures.
-    Returns (number of max-zoom tiles written, provenance dict)."""
+    The shots are checked first (shot_qa.py); bad shots stop the build (CaptureQAFailed) unless
+    accept_qa. Returns (number of max-zoom tiles written, provenance dict)."""
     from sat_tiles import _save_jpg, _sharpen, build_pyramid
+    import shot_qa
     rep = report if report is not None else []
     cap = Captures(captures_folder, ground=ground, export=export)
     if abs(float(cap.meta["worldSizeMetres"]) - size) > 1:
         raise ValueError(f"the captures are of a {cap.meta['worldSizeMetres']} m world, this map is {size} m")
     cap.prepare(gains=even, water=even)
+    qa = capture_qa(cap, planned_cells(cap))
+    qa_report = os.path.join(cap.folder, "qa", "report.html")
+    if qa["status"] != "passed":
+        msg = (f"the shot check found {len(qa['retake'])} shot(s) to retake and {len(qa['missing'])} missing "
+               f"(see {qa_report})")
+        if not accept_qa:
+            raise CaptureQAFailed(msg + ". Retake them (map_capture.py retake, then capture again), "
+                                  "or build with --accept-sat-qa to use them as they are.")
+        rep.append(f"Satellite: WARNING {msg}; used anyway (--accept-sat-qa).")
     cov = cap.coverage(size)
     n = 2 ** max_zoom
     S = 256 * n
@@ -914,7 +1073,7 @@ def build_capture_tiles(captures_folder, size, out_root, max_zoom=6, report=None
                       f"XYZ tiles z0-{max_zoom}, JPEG quality {quality}{', sharpened' if sharpen else ''}",
         "shotsManifest": "shots.jsonl (camera position, exposure and SHA-256 of every screenshot)",
         "shotsManifestSha256": manifest_sha, "capturesFolder": cap.folder, "stitch": STITCH_VERSION,
-        "notGameFiles": True,
+        "notGameFiles": True, "qa": shot_qa.summary(qa, accept_qa),
     }
     rep.append(f"Satellite: {len(cap.shots)} top-down in-game screenshots ({cov:.0%} of the map) from {cap.folder}, "
                f"game version {meta.get('gameVersion')}, captured {meta.get('started')}; "
@@ -953,9 +1112,37 @@ def cmd_tiles(a):
     cap_folder = os.path.abspath(a.captures)
     report = []
     ground = Ground(a.export, cap_folder)
-    n, prov = build_capture_tiles(cap_folder, ground.size, a.out, a.max_zoom, report, a.quality, a.sharpen, ground=ground)
+    n, prov = build_capture_tiles(cap_folder, ground.size, a.out, a.max_zoom, report, a.quality, a.sharpen, ground=ground,
+                                  accept_qa=a.accept_sat_qa)
     print("\n".join(report))
     print(json.dumps(prov, indent=1))
+
+
+def cmd_check(a):
+    cap = Captures(a.captures, export=a.export)
+    global LOG_FILE
+    LOG_FILE = os.path.join(cap.folder, "capture-log.txt")
+    cap.prepare(gains=True, water=False)
+    res = capture_qa(cap, planned_cells(cap), recheck=True)
+    if a.open:
+        os.startfile(os.path.join(cap.folder, "qa", "report.html"))
+    sys.exit(0 if res["status"] == "passed" else 2)
+
+
+def cmd_retake(a):
+    import shot_qa
+    folder = os.path.abspath(a.captures)
+    names = []
+    if a.shots:
+        names = [n if n.endswith(".jpg") else n + ".jpg" for n in a.shots]
+    else:
+        p = os.path.join(folder, "qa", "retake.txt")
+        if not os.path.exists(p):
+            sys.exit("No qa/retake.txt: run the check first (map_capture.py check).")
+        with open(p, encoding="utf-8") as f:
+            names = [l.strip() for l in f if l.strip()]
+    n = shot_qa.retake(folder, names)
+    log(f"Retake: {n} shot(s) moved to shots-rejected; run the capture again to take them again.")
 
 
 def main():
@@ -999,8 +1186,19 @@ def main():
     t.add_argument("--max-zoom", type=int, default=6)
     t.add_argument("--quality", type=int, default=90)
     t.add_argument("--sharpen", action="store_true")
+    t.add_argument("--accept-sat-qa", action="store_true", help="build even if the shot check finds bad shots")
+
+    k = sub.add_parser("check", help="check the shots for blur, pop-ups, frozen or dark frames and gaps (qa/report.html)")
+    k.add_argument("--captures", required=True)
+    k.add_argument("--export", help="Map Exporter folder (only needed if the captures have no heights.npz)")
+    k.add_argument("--open", action="store_true", help="open the report when done")
+
+    r = sub.add_parser("retake", help="set shots aside so the next capture run takes them again")
+    r.add_argument("--captures", required=True)
+    r.add_argument("shots", nargs="*", help="shot names (r012_c034); default: the check's qa/retake.txt")
     a = ap.parse_args()
-    {"capture": cmd_capture, "preview": cmd_preview, "tiles": cmd_tiles}[a.cmd](a)
+    {"capture": cmd_capture, "preview": cmd_preview, "tiles": cmd_tiles, "check": cmd_check,
+     "retake": cmd_retake}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -41,6 +41,9 @@ param(
     [ValidateSet('screenshots', 'none', 'pbo-private-test')][string]$SatSource = 'screenshots',
     # testing: only capture this part of the map, "X0 Z0 X1 Z1" in metres
     [string]$CaptureArea,
+    # the shot check: how many times bad shots are retaken automatically, and whether to build anyway
+    [int]$SatRetakes = 2,
+    [switch]$AcceptSatQa,
     # anything else on the command line, such as the pack builder's --tiles spelling
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
@@ -222,6 +225,24 @@ if ($Tiles -and $SatSource -eq 'screenshots') {
         $capOk = ($LASTEXITCODE -eq 0)
         if ($capOk) { Write-Host "Satellite screenshots: done ($capDir)" }
         else { Write-Warning "Satellite screenshots not finished (see $capDir\capture-log.txt). The pack is built without a satellite layer; run the export again to carry on from the last shot." }
+        # check every shot against its neighbours (blur, pop-ups, frozen or dark frames, gaps) and
+        # retake the bad ones while the game is set up; the report is captures\<world>\qa\report.html
+        $checkArgs = $pyArgs + @((Join-Path $PSScriptRoot 'map_capture.py'), 'check', '--captures', $capDir)
+        for ($round = 0; $capOk; $round++) {
+            Write-Host 'Satellite screenshots: checking them for blur, pop-ups, frozen frames and gaps.'
+            & $python.Source @checkArgs
+            if ($LASTEXITCODE -eq 0) { Write-Host 'Satellite check: passed.'; break }
+            if ($LASTEXITCODE -ne 2) { Write-Warning 'Satellite check could not run.'; $capOk = $false; break }
+            if ($round -ge $SatRetakes) {
+                Write-Warning "Satellite check: bad shots are left after $SatRetakes retake round(s). See $capDir\qa\report.html."
+                if (!$AcceptSatQa) { Write-Warning 'The pack is built without a satellite layer. Run the export again to retake them, or add -AcceptSatQa to use them as they are.'; $capOk = $false }
+                break
+            }
+            Write-Host "Satellite check: retaking the bad shots (round $($round + 1) of $SatRetakes). LEAVE THE PC ALONE."
+            & $python.Source @($pyArgs + @((Join-Path $PSScriptRoot 'map_capture.py'), 'retake', '--captures', $capDir))
+            & $python.Source @capArgs
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'Satellite retake did not finish.'; $capOk = $false; break }
+        }
     }
 }
 
@@ -234,7 +255,7 @@ if ($MapName) { $buildArgs += @('--map-name', $MapName) }
 if ($Tiles) {
     $buildArgs += '--tiles'; Write-Host 'Building the pack with raster tiles (--tiles): this takes longer.'
     switch ($SatSource) {
-        'screenshots' { if ($capOk) { $buildArgs += @('--sat-from-captures', $capDir) } else { $buildArgs += '--no-sat' } }
+        'screenshots' { if ($capOk) { $buildArgs += @('--sat-from-captures', $capDir); if ($AcceptSatQa) { $buildArgs += '--accept-sat-qa' } } else { $buildArgs += '--no-sat' } }
         'none' { $buildArgs += '--no-sat' }
         'pbo-private-test' {
             Write-Warning 'PRIVATE TEST ONLY: the satellite layer comes from the map''s own texture files. Do not share or install this pack.'

@@ -156,9 +156,28 @@ The export (app or `Export-Map.ps1 -Tiles`) takes the screenshots for you. To ru
      on; shots already saved are skipped. If the game stops answering, `--launch` restarts it.
    * `--area X0 Z0 X1 Z1` captures only part of the map (for a test); `--cell`, `--alt` and `--gsd`
      change the grid, height and detail.
-3. Check it: `py -3 map_capture.py preview --captures Exports\chernarusplus\captures --area 6000 1600 7600 3200 --out preview.jpg`
-   (`--grid` draws the shot edges).
-4. Build the pack from it:
+3. Check the shots (the export does this by itself and retakes bad shots up to twice, `-SatRetakes`):
+   ```
+   py -3 map_capture.py check --captures Exports\captures\chernarusplus --open
+   ```
+   or drag the captures folder onto `Check-Satellite.bat`. Every patch of ground is in more than one
+   shot, so each shot is compared with its neighbours over the same ground, in 32 m blocks:
+   * **blurry**: much less sharp than its neighbours there (textures not loaded yet, picture still changing)
+   * **mismatch**: shows something different (a window or pop-up over the game, trees or objects not loaded)
+   * **frozen / duplicate**: the same picture as the shot before it; **dark / blank**; **missing** cells
+   * warnings: **brightness** far off its neighbours, and **seams** still visible after brightness matching
+   It writes `qa\report.html` (a grid overview, and each problem shot beside its neighbour over the
+   same ground), `qa\qa.json` and `qa\retake.txt`. To fix them:
+   ```
+   py -3 map_capture.py retake --captures Exports\captures\chernarusplus      (or name shots: r012_c034 ...)
+   py -3 map_capture.py capture --export Exports\chernarusplus --out Exports\captures\chernarusplus --launch
+   ```
+   `retake` moves the shots to `shots-rejected\<time>\` and takes them off `shots.jsonl`, so the capture
+   takes only those again. Then check again. To look at an area closely:
+   `py -3 map_capture.py preview --captures ... --area 6000 1600 7600 3200 --out preview.jpg` (`--grid` draws the shot edges).
+4. Build the pack from it (this refuses captures that failed the check; `--accept-sat-qa` uses them
+   anyway and says so in `pack.json`, and the website then installs them with a warning; a pack whose
+   check failed is never published):
    ```
    py -3 build_atlas_pack.py Exports\chernarusplus --tiles --map-name Chernarus --sat-from-captures Exports\captures\chernarusplus
    ```
