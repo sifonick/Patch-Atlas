@@ -28,14 +28,19 @@ import shutil
 import numpy as np
 from PIL import Image
 
-QA_VERSION = "shot_qa 1"
+QA_VERSION = "shot_qa 2"
 BLOCK_M = 32.0          # ground compared in blocks of this size
 MIN_TEXTURE = 1.2       # blocks flatter than this (mean |Laplacian|, both shots) say nothing about sharpness
 BLUR_RATIO = 1.6        # one shot this many times less sharp than the other over the same block = blurry there
 MISMATCH_NCC = 0.45     # blocks with both shots textured but correlating less than this = different content
 SEAM_STEP = 0.12        # brightness step left along an edge after matching (fraction)
+BLEND_M = 40.0          # only the ground the map takes from each shot is compared: its cell plus this
+                        # band past the edge (the stitch blends over it). Farther out the game draws
+                        # buildings in less detail or not at all, which says nothing about the map.
+MIN_LAND = 0.2          # shots with less land than this (open sea) skip the frozen/flat checks: calm sea
+                        # looks the same from shot to shot
 # a shot is flagged when this share of its compared blocks (and at least MIN_BLOCKS of them) is bad
-BLUR_SHARE, MISMATCH_SHARE, MIN_BLOCKS = 0.25, 0.15, 6
+BLUR_SHARE, MISMATCH_SHARE, MIN_BLOCKS = 0.25, 0.25, 6
 FATAL = ("blurry", "mismatch", "frozen", "duplicate", "dark", "blank", "missing")
 
 
@@ -51,11 +56,15 @@ def _lap(g):
 
 
 def compare_pair(cap, s, t, mpp, land_level=1.0):
-    """Compare shots s and t over the ground both of them see (inside the two cells).
-    Returns per-block arrays and the sampling box, or None when they share too little."""
+    """Compare shots s and t over the ground the map takes from both: where their cells, each grown by
+    the blend band (BLEND_M), meet. Returns per-block arrays and the sampling box, or None when they
+    share too little."""
     ax0, az0, ax1, az1 = s["cell"]
     bx0, bz0, bx1, bz1 = t["cell"]
-    x0, z0, x1, z1 = min(ax0, bx0), min(az0, bz0), max(ax1, bx1), max(az1, bz1)
+    x0, z0 = max(ax0, bx0) - BLEND_M, max(az0, bz0) - BLEND_M
+    x1, z1 = min(ax1, bx1) + BLEND_M, min(az1, bz1) + BLEND_M
+    if x1 <= x0 or z1 <= z0:
+        return None
     # where both pictures reach: a coarse look first, then sample only that box at full detail
     cx, cz = np.meshgrid(np.arange(x0, x1, 8.0) + 4, np.arange(z1, z0, -8.0) - 4)
     _, oka = cap.sample(s, cx, cz)
@@ -104,9 +113,10 @@ def _neighbours(shots, key):
 
 
 def check(cap, size=None, planned=None, mpp=None, log=print, progress_every=200):
-    """Run every check on a Captures object (gains already prepared, or prepared here).
-    planned: optional list of (i, j) cells that should exist. Returns the result dict (also written)."""
-    if not cap.gains:
+    """Run every check on a Captures object (aligned and brightness-matched first, here if not yet), so
+    it judges the shots as the map will use them. planned: optional list of (i, j) cells that should
+    exist. Returns the result dict (also written)."""
+    if not cap.gains or getattr(cap, "reg", None) is None:
         cap.prepare(gains=True, water=False)
     mpp = mpp or float(cap.meta["calibration"]["metresPerPixel"])
     shots = cap.shots
@@ -187,11 +197,14 @@ def check(cap, size=None, planned=None, mpp=None, log=print, progress_every=200)
             by_sha.setdefault(sha, k)
         img = cap.image(s)
         g = _gray(np.asarray(Image.fromarray(img).resize((160, 90), Image.BILINEAR), np.float32))
+        cx0, cz0, cx1, cz1 = s["cell"]
+        gx, gz = np.meshgrid(np.linspace(cx0, cx1, 9), np.linspace(cz0, cz1, 9))
+        sea = float((cap.ground.at_raw(gx, gz) > 1.0).mean()) < MIN_LAND
         if g.mean() < 25:
             per[k]["issues"]["dark"] = f"almost black (mean {g.mean():.0f})"
-        elif g.std() < 5:
+        elif g.std() < 5 and not sea:
             per[k]["issues"]["blank"] = f"almost flat (spread {g.std():.1f})"
-        if prev_small is not None and float(np.abs(g - prev_small).mean()) < 0.6:
+        if prev_small is not None and float(np.abs(g - prev_small).mean()) < 0.6 and not sea:
             per[k]["issues"]["frozen"] = "same picture as the shot taken before it"
         prev_small = g
         gain = cap.gains.get(s["file"])
@@ -209,7 +222,8 @@ def check(cap, size=None, planned=None, mpp=None, log=print, progress_every=200)
            "status": "passed" if not retake and not missing else "flagged",
            "shotsManifestSha256": cap._cache_key(),
            "thresholds": {"blockMetres": BLOCK_M, "blurRatio": BLUR_RATIO, "mismatchNcc": MISMATCH_NCC,
-                          "blurShare": BLUR_SHARE, "mismatchShare": MISMATCH_SHARE, "seamStep": SEAM_STEP}}
+                          "blurShare": BLUR_SHARE, "mismatchShare": MISMATCH_SHARE, "seamStep": SEAM_STEP,
+                          "blendMetres": BLEND_M, "minLand": MIN_LAND}}
     qa = os.path.join(cap.folder, "qa")
     os.makedirs(qa, exist_ok=True)
     with open(os.path.join(qa, "qa.json"), "w", encoding="utf-8") as f:

@@ -665,13 +665,16 @@ class Captures:
 
     # ---- alignment: neighbouring shots must show the same ground at the same place -------------
 
-    def pair_offset(self, s, t, di, mpp=1.0, block=112.0, along=(-133.0, 0.0, 133.0)):
+    def pair_offset(self, s, t, di, mpp=1.0, block=112.0, along=None):
         """How far the picture of shot t sits from shot s where they overlap (t is the east neighbour
         when di, else the north one). Matches blocks of land along the shared edge. Returns a list of
         (dx_m, dz_m, peak, colour_step, where) per usable block: (dx, dz) is the content shift from s to t
         in metres (east, north), colour_step the largest per-channel difference of the block means."""
         cx0, cz0, cx1, cz1 = s["cell"]
         out = []
+        side = cx1 - cx0
+        block = min(block, 0.9 * side)
+        along = along or (-side / 3, 0.0, side / 3)      # three blocks along the shared edge
         n = int(round(block / mpp))
         for off in along:
             xc, zc = (cx1, (cz0 + cz1) / 2 + off) if di else ((cx0 + cx1) / 2 + off, cz1)

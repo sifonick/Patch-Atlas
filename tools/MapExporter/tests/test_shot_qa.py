@@ -30,14 +30,15 @@ def world_texture(seed=3):
     return np.clip(img + 120, 0, 255).astype(np.uint8)
 
 
-def make_captures(folder):
+def make_captures(folder, cal_x=1.0, bad=True):
+    """cal_x: how far off the saved calibration is east-west (1.04 = 4% too big), as on real captures."""
     tex = world_texture()
     D = CAMY - GROUND
     k = D / MPP
     os.makedirs(os.path.join(folder, "shots"), exist_ok=True)
     meta = {"schema": "PatchAtlasMapCapture/1", "method": "Top-down in-game screenshots", "world": "test",
             "worldSizeMetres": SIZE, "area": [0, 0, SIZE, SIZE], "cellMetres": CELL,
-            "calibration": {"M": [[k, 0.0], [0.0, -k]], "metresPerPixel": MPP, "fov": 0.5, "eyeAccom": 1.0}}
+            "calibration": {"M": [[k * cal_x, 0.0], [0.0, -k]], "metresPerPixel": MPP, "fov": 0.5, "eyeAccom": 1.0}}
     with open(os.path.join(folder, "capture.json"), "w") as f:
         json.dump(meta, f)
     nh = int(SIZE / 4)
@@ -47,20 +48,20 @@ def make_captures(folder):
     u, v = np.meshgrid(np.arange(W), np.arange(H))
     lines, prev = [], None
     for (i, j) in cells:
-        if (i, j) == (0, 7):
+        if (i, j) == (0, 7) and bad:
             continue                                            # missing
         cx, cz = (i + 0.5) * CELL, (j + 0.5) * CELL
         X = cx + (u - (W - 1) / 2) * MPP
         Z = cz - (v - (H - 1) / 2) * MPP
         smp, _ = map_capture.bilinear(tex, (X / MPP).ravel(), ((SIZE - Z) / MPP).ravel())
         img = np.clip(smp, 0, 255).astype(np.uint8).reshape(H, W, 3)
-        if (i, j) == (3, 3):                                    # textures not loaded yet
+        if bad and (i, j) == (3, 3):                                    # textures not loaded yet
             img = np.asarray(Image.fromarray(img).filter(ImageFilter.GaussianBlur(3)))
-        if (i, j) == (5, 2):                                    # a window over the game
+        if bad and (i, j) == (5, 2):                                    # a window over the game
             img = img.copy()
             img[60:210, 140:340] = (235, 235, 240)
             img[60:80, 140:340] = (40, 90, 200)
-        if (i, j) == (6, 6):                                    # the game stopped drawing
+        if bad and (i, j) == (6, 6):                                    # the game stopped drawing
             img = prev
         name = map_capture.shot_name(i, j)
         Image.fromarray(img).save(os.path.join(folder, "shots", name), quality=95)
@@ -113,5 +114,21 @@ def test_clean_capture_passes(tmp_path):
         os.remove(os.path.join(folder, "shots", f))
     cap = map_capture.Captures(folder)
     res = shot_qa.check(cap, planned=list(cap.shots), log=lambda *_: None)
+    assert res["retake"] == [], res["flagged"]
+    assert res["status"] == "passed"
+
+
+def test_misaligned_calibration_is_corrected(tmp_path):
+    """A calibration a few percent off puts neighbouring shots metres apart at their edges (Chernarus:
+    3.2% east-west, 13 m). The alignment step measures that from the overlaps; the check then passes."""
+    folder = str(tmp_path / "cap")
+    make_captures(folder, cal_x=1.04, bad=False)
+    cap = map_capture.Captures(folder)
+    info = cap.register()
+    assert info is not None
+    assert info["mismatchBeforeMedian"] > 2.5, info          # 4% of a 100 m step = 4 m
+    assert info["mismatchAfterMedian"] < 0.5, info
+    assert abs(info["scaleEast"] * 1.04 - 1) < 0.005, info   # the 4% is found and undone
+    res = shot_qa.check(cap, planned=map_capture.planned_cells(cap), log=lambda *_: None)
     assert res["retake"] == [], res["flagged"]
     assert res["status"] == "passed"
