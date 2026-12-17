@@ -431,6 +431,8 @@ def install(zip_paths, repo, key, map_name, dry_run=False, private_dir=None, ver
                 entry = json.loads(json.dumps(entry).replace(f"tiles/{pid}/", f"tiles/{key}/"))
                 entry["name"] = map_name
                 lay = entry.get("layers") or {}
+                if sat_members:
+                    lay.pop("sat", None)  # the pack's own sat layer never goes into the public manifest
                 if keep_sat:
                     lay["sat"] = cur_sat
                 # layers the pack doesn't carry keep their current entry (their tiles stay too)
