@@ -19,6 +19,9 @@ Commands
   capture   take the screenshots (resumable: shots already saved are skipped)
   preview   stitch an area of the captures into one image, to check it
   tiles     write the sat tiles (build_atlas_pack.py --sat-from-captures does this for a pack)
+  check     check the shots (qa/report.html, qa/retake.txt)
+  review    the whole map in the browser: click the squares that look wrong to mark them for retaking
+  retake    set the marked shots aside; the next capture run takes just those again
 
 Examples
   py -3 map_capture.py capture --export Exports\\chernarusplus --launch
@@ -1129,6 +1132,16 @@ def cmd_check(a):
     sys.exit(0 if res["status"] == "passed" else 2)
 
 
+def cmd_review(a):
+    """The whole map, stitched as the pack will be, in the browser: click squares to mark them for retaking."""
+    import shot_review
+    cap = Captures(a.captures, export=a.export)
+    global LOG_FILE
+    LOG_FILE = os.path.join(cap.folder, "capture-log.txt")
+    cap.prepare(gains=True, water=True)
+    shot_review.serve(cap, tiles=a.tiles, port=a.port, open_browser=not a.no_browser, log=log, finish=a.wait)
+
+
 def cmd_retake(a):
     import shot_qa
     folder = os.path.abspath(a.captures)
@@ -1193,12 +1206,20 @@ def main():
     k.add_argument("--export", help="Map Exporter folder (only needed if the captures have no heights.npz)")
     k.add_argument("--open", action="store_true", help="open the report when done")
 
+    v = sub.add_parser("review", help="look over the whole map in the browser and click the squares to retake")
+    v.add_argument("--captures", required=True)
+    v.add_argument("--export", help="Map Exporter folder (only needed if the captures have no heights.npz)")
+    v.add_argument("--tiles", help="a built sat tiles folder to show where it has the tile (default: stitch on the fly)")
+    v.add_argument("--port", type=int, default=0, help="local port (default: any free one)")
+    v.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    v.add_argument("--wait", action="store_true", help="end when the page's Save and continue is pressed (for scripts)")
+
     r = sub.add_parser("retake", help="set shots aside so the next capture run takes them again")
     r.add_argument("--captures", required=True)
     r.add_argument("shots", nargs="*", help="shot names (r012_c034); default: the check's qa/retake.txt")
     a = ap.parse_args()
     {"capture": cmd_capture, "preview": cmd_preview, "tiles": cmd_tiles, "check": cmd_check,
-     "retake": cmd_retake}[a.cmd](a)
+     "review": cmd_review, "retake": cmd_retake}[a.cmd](a)
 
 
 if __name__ == "__main__":

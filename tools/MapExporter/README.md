@@ -160,8 +160,11 @@ The export (app or `Export-Map.ps1 -Tiles`) takes the screenshots for you. To ru
    ```
    py -3 map_capture.py check --captures Exports\captures\chernarusplus --open
    ```
-   or drag the captures folder onto `Check-Satellite.bat`. Every patch of ground is in more than one
-   shot, so each shot is compared with its neighbours over the same ground, in 32 m blocks:
+   or drag the captures folder onto `Check-Satellite.bat`. The shots are aligned first (below), then
+   each is compared with its neighbours over the ground the map takes from both (the 40 m blend band at
+   their shared edge), in 32 m blocks. Tree tops lean a few metres differently in each shot, so a block
+   that matches once shifted up to 8 m, or at 4 m detail, is fine. Open-sea shots skip the frozen and
+   flat checks (calm sea looks the same from shot to shot).
    * **blurry**: much less sharp than its neighbours there (textures not loaded yet, picture still changing)
    * **mismatch**: shows something different (a window or pop-up over the game, trees or objects not loaded)
    * **frozen / duplicate**: the same picture as the shot before it; **dark / blank**; **missing** cells
@@ -173,7 +176,19 @@ The export (app or `Export-Map.ps1 -Tiles`) takes the screenshots for you. To ru
    py -3 map_capture.py capture --export Exports\chernarusplus --out Exports\captures\chernarusplus --launch
    ```
    `retake` moves the shots to `shots-rejected\<time>\` and takes them off `shots.jsonl`, so the capture
-   takes only those again. Then check again. To look at an area closely:
+   takes only those again. Then check again.
+
+   **Look over the whole map yourself** and pick squares to retake:
+   ```
+   py -3 map_capture.py review --captures Exports\captures\chernarusplus
+   ```
+   or drag the captures folder onto `Review-Satellite.bat`, or tick "Let me review the satellite map"
+   in the app (`Export-Map.ps1 -ReviewSat`), which opens it after every check. The browser shows the map
+   stitched as the pack will have it (zoom in past the pack's detail), with one square per shot. Squares
+   the check flagged are coloured and its retakes start marked; click any square to mark or clear it,
+   add a note if you like, and Save (`qa\retake.txt`, notes in `qa\review.json`). `retake` and the capture
+   then take just those again. `--tiles <pack>\maps\atlas\tiles\<id>\sat` shows built tiles instead of
+   stitching on the fly. To look at an area closely:
    `py -3 map_capture.py preview --captures ... --area 6000 1600 7600 3200 --out preview.jpg` (`--grid` draws the shot edges).
 4. Build the pack from it (this refuses captures that failed the check; `--accept-sat-qa` uses them
    anyway and says so in `pack.json`, and the website then installs them with a warning; a pack whose
@@ -182,12 +197,16 @@ The export (app or `Export-Map.ps1 -Tiles`) takes the screenshots for you. To ru
    py -3 build_atlas_pack.py Exports\chernarusplus --tiles --map-name Chernarus --sat-from-captures Exports\captures\chernarusplus
    ```
    Each output pixel is projected into the shot that covers it using the exported ground height there
-   (ortho-rectification), and neighbouring shots are blended over 40 m at their edges. Each shot's
+   (ortho-rectification), and neighbouring shots are blended over 40 m at their edges. First the shots
+   are aligned: the camera's scale is measured once at the start of a capture, and a few percent off
+   (3.2% east-west on Chernarus) puts neighbours metres apart at their edges, which the blend turns into
+   doubled, smeared ground. Every overlap is matched, and one correction for the set plus a small
+   offset for each shot are solved so they agree (`registration.json`; Chernarus: 7.7 m to 0.3 m). Each shot's
    brightness is matched to its neighbours over land, and sea glare is evened out.
    `pack.json` gets a `provenance.satellite` record (method, game version, capture dates, shot count,
    tool commit, processing, hash of `shots.jsonl`), and `report.txt` says where the imagery came from.
 
-Known limits: trees and tall buildings lean slightly outward near shot edges (at most about 2 m at
+Known limits: trees and tall buildings lean slightly outward near shot edges (a few metres at
 1500 m up); the sea shows sun glint that changes across each shot, which leaves faint bands on open
 water.
 
