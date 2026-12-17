@@ -541,6 +541,7 @@ class App:
         row.pack(fill="x")
         self.button(row, "Open Road Editor", self.edit_roads, "olive").pack(side="left")
         self.button(row, "Other folder…", lambda: self.edit_roads(ask=True)).pack(side="left", padx=(8, 0))
+        self.button(row, "Review satellite", self.review_sat).pack(side="left", padx=(8, 0))
 
         # result
         self.result = tk.Frame(right, bg=SURFACE, highlightthickness=1, highlightbackground=OLIVE)
@@ -1091,6 +1092,35 @@ class App:
             messagebox.showwarning(APP, f"Couldn't start the Road Editor: {e}", parent=self.root)
             return
         self.say(f"Road Editor opening for {folder}. Saving there also updates the pack, ready to upload.", "me")
+
+    def review_sat(self):
+        """Open the satellite review (sat_review.py): the whole stitched map with the shot grid, to mark
+        bad shots for retaking. Uses this export's captures folder, or one the user picks."""
+        out = Path(self.out.get().strip() or TOOL / "Exports")
+        world = self.world.get().strip().lower()
+        folder = out / "captures" / world if world else None
+        if not folder or not (folder / "capture.json").exists():
+            picked = filedialog.askdirectory(
+                parent=self.root, title="Choose a satellite captures folder (Exports\\captures\\<world>)",
+                initialdir=str(out / "captures" if (out / "captures").is_dir() else out))
+            if not picked:
+                return
+            folder = Path(picked)
+            if not (folder / "capture.json").exists():
+                messagebox.showwarning(APP, "No satellite captures in that folder (it has no capture.json).",
+                                       parent=self.root)
+                return
+        py = find_python()
+        if WINDOWS and py[0].lower() == "py":
+            py = ["pyw", "-3"] if shutil.which("pyw") else py
+        try:
+            self.editors.append(subprocess.Popen(py + [str(TOOL / "sat_review.py"), str(folder), "--window"],
+                                                 cwd=str(TOOL), creationflags=NO_WINDOW))
+        except OSError as e:
+            messagebox.showwarning(APP, f"Couldn't start the satellite review: {e}", parent=self.root)
+            return
+        self.say(f"Satellite review opening for {folder}. The first time, stitching the whole-map picture takes a "
+                 "minute or two.", "me")
 
     def make_shortcut(self):
         """Desktop and Start menu shortcuts with the app's icon and AppUserModelID (see make_shortcuts.ps1)."""

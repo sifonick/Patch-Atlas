@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satellite review</title>
+<style>
+:root{--bg:#111513;--panel:#1b211e;--line:#2f3833;--ink:#eef0ea;--muted:#9aa59d;--amber:#fdb92e;--red:#ff4d4d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px system-ui,Segoe UI,sans-serif}
+#app{display:flex;height:100%}
+#mapwrap{flex:1;position:relative;overflow:hidden;cursor:grab}
+#mapwrap.panning{cursor:grabbing}
+canvas{display:block;width:100%;height:100%}
+#hint{position:absolute;left:12px;bottom:12px;background:rgba(17,21,19,.85);padding:8px 10px;border-radius:8px;color:var(--muted);font-size:12px;line-height:1.5}
+#busy{position:absolute;right:12px;top:12px;background:rgba(17,21,19,.85);padding:6px 10px;border-radius:8px;color:var(--amber);font-size:12px;display:none}
+aside{width:380px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+aside section{padding:14px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0 0 4px}
+.muted{color:var(--muted);font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{background:#2a332e;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px 11px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--amber)}
+button.primary{background:var(--amber);color:#1b1b1b;border-color:var(--amber);font-weight:600}
+button.danger{border-color:#7a2a2a}
+label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+#cellinfo img{width:100%;border-radius:6px;margin-top:8px;background:#000;min-height:60px}
+#issues{margin:6px 0 0;padding-left:18px;font-size:13px}
+#sellist{flex:1;overflow:auto;padding:8px 16px;font-size:13px}
+#sellist div{padding:3px 0;cursor:pointer;display:flex;justify-content:space-between}
+#sellist div:hover{color:var(--amber)}
+.legend span{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
+#msg{min-height:18px;margin-top:8px;font-size:13px;color:var(--amber)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="mapwrap"><canvas id="cv"></canvas>
+    <div id="busy">Stitching…</div>
+    <div id="hint">Drag to move, wheel to zoom. Click a cell to mark or unmark it; right-click to just look at its screenshot.<br>Shift + drag: mark a box. Ctrl + Shift + drag: unmark a box.</div>
+  </div>
+  <aside>
+    <section>
+      <h1 id="title">Satellite review</h1>
+      <div class="muted" id="sub">Loading…</div>
+      <div class="muted legend" id="legend"></div>
+      <div class="row">
+        <label><input type="checkbox" id="grid" checked> Shot grid</label>
+        <label><input type="checkbox" id="flags" checked> Check results</label>
+      </div>
+    </section>
+    <section>
+      <div><b id="count">0</b> shots marked for retake</div>
+      <div class="row">
+        <button id="selflagged">Mark the check's list</button>
+        <button id="clear">Clear</button>
+      </div>
+      <div class="row">
+        <button id="save">Save selection</button>
+        <button id="aside" class="primary">Set aside for retake</button>
+      </div>
+      <div id="msg"></div>
+    </section>
+    <section id="cellinfo">
+      <div><b id="cname">Click a cell</b> <span class="muted" id="cstate"></span></div>
+      <ul id="issues"></ul>
+      <img id="shot" alt="the raw screenshot of this cell" hidden>
+    </section>
+    <div id="sellist"></div>
+  </aside>
+</div>
+<script>
+"use strict";
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), wrap = document.getElementById('mapwrap');
+const COL = {blurry:'#e63c3c', mismatch:'#f5961e', frozen:'#aa46dc', duplicate:'#aa46dc', dark:'#5a5a5a', blank:'#5a5a5a', brightness:'#f0dc3c'};
+let S = null, sel = new Set(), byName = {}, over = null, detail = null, view = {cx: 0, cz: 0, k: 0.05}, dpr = 1;
+let current = null, detailTimer = 0, detailSeq = 0;
+
+const $ = id => document.getElementById(id);
+const say = t => { $('msg').textContent = t; };
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  cv.width = wrap.clientWidth * dpr; cv.height = wrap.clientHeight * dpr;
+  draw(); queueDetail();
+}
+function toScreen(x, z) { return [(x - view.cx) * view.k + cv.width / 2, (view.cz - z) * view.k + cv.height / 2]; }
+function toWorld(px, py) { return [view.cx + (px - cv.width / 2) / view.k, view.cz - (py - cv.height / 2) / view.k]; }
+function cellAt(x, z) {
+  const i = Math.floor(x / S.cell), j = Math.floor(z / S.cell);
+  return byName['r' + String(j).padStart(3, '0') + '_c' + String(i).padStart(3, '0') + '.jpg'] || null;
+}
+function fit() {
+  const s = Math.min(cv.width, cv.height) / S.size * 0.95;
+  view = {cx: S.size / 2, cz: S.size / 2, k: s};
+}
+
+function draw() {
+  ctx.fillStyle = '#111513'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!S) return;
+  const [ox, oy] = toScreen(0, S.size);
+  if (over && over.complete) ctx.drawImage(over, ox, oy, S.size * view.k, S.size * view.k);
+  if (detail && detail.img.complete) {
+    const [dx, dy] = toScreen(detail.x0, detail.z1);
+    ctx.drawImage(detail.img, dx, dy, detail.w * detail.mpp * view.k, detail.h * detail.mpp * view.k);
+  }
+  const cpx = S.cell * view.k, showGrid = $('grid').checked && cpx >= 5, showFlags = $('flags').checked;
+  for (const c of S.cells) {
+    const [x, y] = toScreen(c.i * S.cell, (c.j + 1) * S.cell);
+    if (x > cv.width || y > cv.height || x + cpx < 0 || y + cpx < 0) continue;
+    const f = S.qa && S.qa.flagged[c.file];
+    if (!c.have) { ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x, y, cpx, cpx); }
+    else if (showFlags && f) {
+      const kind = Object.keys(COL).find(k => k in f.issues);
+      ctx.fillStyle = (COL[kind] || '#ccc') + '40'; ctx.fillRect(x, y, cpx, cpx);
+    }
+    if (sel.has(c.file)) {
+      ctx.fillStyle = 'rgba(255,77,77,.28)'; ctx.fillRect(x, y, cpx, cpx);
+      ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = Math.max(1.5, Math.min(3, cpx / 20)) * dpr;
+      ctx.strokeRect(x + 1, y + 1, cpx - 2, cpx - 2);
+    } else if (showGrid) {
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, cpx, cpx);
+    }
+    if (current === c.file) { ctx.strokeStyle = '#fdb92e'; ctx.lineWidth = 2 * dpr; ctx.strokeRect(x, y, cpx, cpx); }
+  }
+  if (box) {
+    ctx.strokeStyle = box.un ? '#9aa59d' : '#ff4d4d'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5 * dpr;
+    ctx.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.setLineDash([]);
+  }
+}
+
+// full detail for what is on screen, once zoomed in past the whole-map picture
+function queueDetail() { clearTimeout(detailTimer); detailTimer = setTimeout(loadDetail, 350); }
+function loadDetail() {
+  if (!S) return;
+  const mpp = 1 / view.k;
+  if (mpp >= S.overview.mpp * 0.8) { detail = null; draw(); return; }
+  const [x0, z1] = toWorld(0, 0), w = Math.min(1600, cv.width), h = Math.min(1600, cv.height);
+  const m = Math.max(mpp, S.mpp * 0.5), seq = ++detailSeq, img = new Image();
+  $('busy').style.display = 'block';
+  img.onload = () => { if (seq === detailSeq) { detail = {img, x0, z1, w, h, mpp: m}; $('busy').style.display = 'none'; draw(); } };
+  img.onerror = () => { if (seq === detailSeq) $('busy').style.display = 'none'; };
+  img.src = `/view.jpg?x0=${x0.toFixed(1)}&z1=${z1.toFixed(1)}&mpp=${m.toFixed(4)}&w=${Math.round(w * mpp / m)}&h=${Math.round(h * mpp / m)}`;
+}
+
+function showCell(c) {
+  current = c ? c.file : null;
+  $('cname').textContent = c ? c.file.replace('.jpg', '') : 'Click a cell';
+  $('cstate').textContent = c ? (c.have ? (sel.has(c.file) ? 'marked for retake' : '') : 'missing') : '';
+  const f = c && S.qa && S.qa.flagged[c.file], ul = $('issues'); ul.innerHTML = '';
+  if (f) for (const [k, v] of Object.entries(f.issues)) { const li = document.createElement('li'); li.innerHTML = '<b></b>: '; li.firstChild.textContent = k; li.append(v); ul.append(li); }
+  const im = $('shot');
+  if (c && c.have) { im.hidden = false; im.src = '/shot/' + c.file; } else im.hidden = true;
+  draw();
+}
+function refresh() {
+  $('count').textContent = sel.size;
+  const list = $('sellist'); list.innerHTML = '';
+  for (const n of [...sel].sort()) {
+    const d = document.createElement('div'), f = S.qa && S.qa.flagged[n];
+    d.textContent = n.replace('.jpg', '');
+    const s = document.createElement('span'); s.className = 'muted'; s.textContent = f ? Object.keys(f.issues).join(', ') : 'marked by you';
+    d.append(s);
+    d.onclick = () => { const c = byName[n]; view.cx = (c.i + .5) * S.cell; view.cz = (c.j + .5) * S.cell; view.k = Math.max(view.k, cv.width / (S.cell * 4)); showCell(c); queueDetail(); };
+    list.append(d);
+  }
+  draw();
+}
+
+// mouse: drag pans, click toggles, Shift-drag marks a box, Ctrl+Shift-drag unmarks one
+let drag = null, box = null;
+cv.addEventListener('mousedown', e => {
+  const p = [e.offsetX * dpr, e.offsetY * dpr];
+  if (e.shiftKey) box = {x0: p[0], y0: p[1], x1: p[0], y1: p[1], un: e.ctrlKey};
+  else { drag = {p, c: [view.cx, view.cz], moved: false}; wrap.classList.add('panning'); }
+});
+window.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect(), p = [(e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr];
+  if (box) { box.x1 = p[0]; box.y1 = p[1]; draw(); return; }
+  if (!drag) return;
+  const dx = p[0] - drag.p[0], dy = p[1] - drag.p[1];
+  if (Math.abs(dx) + Math.abs(dy) > 4 * dpr) drag.moved = true;
+  view.cx = drag.c[0] - dx / view.k; view.cz = drag.c[1] + dy / view.k; draw();
+});
+window.addEventListener('mouseup', e => {
+  wrap.classList.remove('panning');
+  if (box) {
+    const [ax, az] = toWorld(Math.min(box.x0, box.x1), Math.max(box.y0, box.y1)), [bx, bz] = toWorld(Math.max(box.x0, box.x1), Math.min(box.y0, box.y1));
+    for (const c of S.cells) {
+      const cx = (c.i + .5) * S.cell, cz = (c.j + .5) * S.cell;
+      if (c.have && cx >= ax && cx <= bx && cz >= az && cz <= bz) { if (box.un) sel.delete(c.file); else sel.add(c.file); }
+    }
+    box = null; refresh(); return;
+  }
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved) {
+    const [x, z] = toWorld(d.p[0], d.p[1]), c = cellAt(x, z);
+    if (c && c.have) { sel.has(c.file) ? sel.delete(c.file) : sel.add(c.file); showCell(c); refresh(); }
+  } else queueDetail();
+});
+cv.addEventListener('dblclick', e => e.preventDefault());
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = [e.offsetX * dpr, e.offsetY * dpr], [x, z] = toWorld(p[0], p[1]);
+  const k = Math.min(8 / S.mpp, Math.max(Math.min(cv.width, cv.height) / S.size * 0.5, view.k * Math.exp(-e.deltaY * 0.0015)));
+  view.k = k; view.cx = x - (p[0] - cv.width / 2) / k; view.cz = z + (p[1] - cv.height / 2) / k;
+  draw(); queueDetail();
+}, {passive: false});
+$('grid').onchange = draw; $('flags').onchange = draw;
+$('selflagged').onclick = () => { for (const n of (S.qa ? S.qa.retake : [])) if (byName[n] && byName[n].have) sel.add(n); refresh(); };
+$('clear').onclick = () => { sel.clear(); refresh(); };
+async function save(setAside) {
+  if (setAside && !confirm(`Set aside ${sel.size} shot(s)? They move to shots-rejected (nothing is deleted), and the next capture run takes them again.`)) return;
+  say('Saving…');
+  const r = await fetch('/api/save', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({selected: [...sel], setAside})});
+  const d = await r.json();
+  if (!r.ok) { say('Could not save: ' + (d.error || r.status)); return; }
+  if (setAside) { say(`${d.moved} shot(s) set aside. Run the export (or map_capture.py capture) to retake them, then check again.`); await load(); }
+  else say(`Saved ${d.saved} shot(s) to qa\\retake.txt.`);
+}
+$('save').onclick = () => save(false);
+$('aside').onclick = () => save(true);
+// right-click: just look at a cell's screenshot, without marking it
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const [x, z] = toWorld(e.offsetX * dpr, e.offsetY * dpr), c = cellAt(x, z);
+  if (c) showCell(c);
+});
+
+async function load() {
+  const r = await fetch('/api/state'); S = await r.json();
+  byName = {}; for (const c of S.cells) byName[c.file] = c;
+  sel = new Set(S.selected || []);
+  $('title').textContent = 'Satellite review: ' + (S.world || '');
+  const have = S.cells.filter(c => c.have).length;
+  $('sub').textContent = `${have} of ${S.cells.length} shots` + (S.qa ? `; checked ${S.qa.checked.replace('T', ' ').slice(0, 16)}: ${S.qa.status}` +
+    (S.qa.current ? '' : ' (shots changed since: check again)') : '; not checked yet (map_capture.py check)');
+  $('legend').innerHTML = Object.entries({blurry: COL.blurry, mismatch: COL.mismatch, 'frozen/duplicate': COL.frozen, brightness: COL.brightness, 'marked for retake': '#ff4d4d'})
+    .map(([k, v]) => `<span style="background:${v}"></span>${k}`).join('');
+  if (!over) {
+    fit();
+    over = new Image(); $('busy').style.display = 'block'; $('busy').textContent = 'Stitching the whole map (first time only)…';
+    over.onload = () => { $('busy').style.display = 'none'; $('busy').textContent = 'Stitching…'; draw(); };
+    over.src = '/overview.jpg';
+  }
+  refresh();
+}
+setInterval(() => fetch('/api/ping').catch(() => {}), 15000);
+window.addEventListener('resize', resize);
+dpr = window.devicePixelRatio || 1; cv.width = wrap.clientWidth * dpr; cv.height = wrap.clientHeight * dpr;
+load().then(resize);
+</script>
+</body>
+</html>

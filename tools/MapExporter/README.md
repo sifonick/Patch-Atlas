@@ -172,6 +172,11 @@ The export (app or `Export-Map.ps1 -Tiles`) takes the screenshots for you. To ru
    py -3 map_capture.py retake --captures Exports\captures\chernarusplus      (or name shots: r012_c034 ...)
    py -3 map_capture.py capture --export Exports\chernarusplus --out Exports\captures\chernarusplus --launch
    ```
+   **Review by eye**: `py -3 sat_review.py Exports\captures\chernarusplus --window` (or the app's
+   "Review satellite" button, or `Check-Satellite.bat`, which checks first) shows the whole stitched
+   map with the shot grid over it, the check's findings coloured in and already marked. Zoom in for a
+   full-detail stitch of what is on screen; click a cell to mark or unmark it (Shift + drag marks a box,
+   Ctrl + Shift + drag unmarks one; right-click shows its raw screenshot), then "Set aside for retake".
    `retake` moves the shots to `shots-rejected\<time>\` and takes them off `shots.jsonl`, so the capture
    takes only those again. Then check again. To look at an area closely:
    `py -3 map_capture.py preview --captures ... --area 6000 1600 7600 3200 --out preview.jpg` (`--grid` draws the shot edges).
