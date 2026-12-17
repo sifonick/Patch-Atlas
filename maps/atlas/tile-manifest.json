@@ -149,13 +149,14 @@
           "tilesPerPyramid": 5461
         },
         "sat": {
-          "tileTemplate": "tiles/livonia/sat/{z}/{x}/{y}.jpg",
+          "tileTemplate": "tiles/livonia/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
           "maxNativeZoom": 6,
           "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "tilesPerPyramid": 5461,
+          "standIn": "topo"
         },
         "paper": {
           "tileTemplate": "tiles/livonia/paper/{z}/{x}/{y}.jpg",
@@ -239,13 +240,14 @@
           "tilesPerPyramid": 1365
         },
         "sat": {
-          "tileTemplate": "tiles/nasdara/sat/{z}/{x}/{y}.jpg",
+          "tileTemplate": "tiles/nasdara/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 6,
-          "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "maxNativeZoom": 5,
+          "maxZoom": 5,
+          "tilesPerPyramid": 1365,
+          "standIn": "topo"
         }
       }
     },
@@ -284,13 +286,14 @@
           "tilesPerPyramid": 5461
         },
         "sat": {
-          "tileTemplate": "tiles/sakhal/sat/{z}/{x}/{y}.jpg",
+          "tileTemplate": "tiles/sakhal/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
           "maxNativeZoom": 6,
           "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "tilesPerPyramid": 5461,
+          "standIn": "topo"
         },
         "paper": {
           "tileTemplate": "tiles/sakhal/paper/{z}/{x}/{y}.jpg",
@@ -374,14 +377,14 @@
           "tilesPerPyramid": 5461
         },
         "sat": {
-          "tileTemplate": "tiles/custommap2/sat/{z}/{x}/{y}.jpg",
+          "tileTemplate": "tiles/custommap2/topo/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
           "tileSize": 256,
           "minZoom": 0,
-          "maxNativeZoom": 7,
-          "maxZoom": 7,
-          "tilesPerPyramid": 21845,
-          "aiUpscaled": "zoom 7 made by Real-ESRGAN 2x upscaling; its extra detail is AI-generated"
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461,
+          "standIn": "topo"
         }
       }
     }
