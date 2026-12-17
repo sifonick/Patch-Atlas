@@ -16,13 +16,6 @@
       "file": "deerisle_buildings.json"
     },
     {
-      "mapId": "chernarus",
-      "mapName": "Chernarus",
-      "worldSizeMetres": 15360,
-      "count": 9292,
-      "file": "chernarusplus_buildings.json"
-    },
-    {
       "mapId": "livonia",
       "mapName": "Livonia",
       "worldSizeMetres": 12800,
@@ -42,6 +35,13 @@
       "worldSizeMetres": 16384,
       "count": 10759,
       "file": "nasdara_buildings.json"
+    },
+    {
+      "mapId": "chernarus",
+      "mapName": "Chernarus",
+      "worldSizeMetres": 15360,
+      "count": 9292,
+      "file": "chernarusplus_buildings.json"
     }
   ]
 }
