@@ -9,6 +9,11 @@
 #
 # One-time setup (repo Settings > Secrets and variables > Actions):
 #   secret BUBBLE_API_TOKEN   an API token from Bubble (Settings > API > API tokens)
+#   secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (and optional R2_BUCKET)
+#                             a Cloudflare R2 API token with Object Read & Write on the map
+#                             gateway's bucket (patch-atlas-team-nasdara). Only needed for packs
+#                             with a screenshot satellite layer: those tiles go to the private
+#                             map gateway, never into this public repo.
 # The website calls this workflow with a fine-grained GitHub token that has
 # "Actions: read and write" on this repository only.
 name: Install map pack
@@ -109,11 +114,37 @@ jobs:
 
       - name: Install the pack
         id: install
+        env:
+          HAS_R2: ${{ secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
         run: |
           bash tools/MapPackInstaller/report_progress.sh MP-04 50 "Checking the pack and copying the map files."
+          # without the R2 secrets, screenshot satellite tiles are held back (published nowhere)
+          priv=""; [ "$HAS_R2" = "true" ] && priv="--private-imagery $RUNNER_TEMP/private-sat"
           python3 -I tools/MapPackInstaller/install_map_pack.py "$RUNNER_TEMP"/pack/part.* \
             --repo . --key "${{ steps.key.outputs.key }}" --map-name "$MAP_NAME" \
-            --result "$RUNNER_TEMP/result.json"
+            $priv --result "$RUNNER_TEMP/result.json"
+
+      - name: Upload the satellite imagery to the private map gateway
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/private-sat/imagery.json" ]; then
+            if python3 -c "import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get('satSource')=='screenshots' else 1)" "$RUNNER_TEMP/result.json"; then
+              echo "::warning::The screenshot satellite tiles were held back: the R2 secrets aren't set up, so they are published nowhere."
+              echo held > "$RUNNER_TEMP/private-status"
+            fi
+            exit 0
+          fi
+          echo MP-08 > "$RUNNER_TEMP/stage"
+          bash tools/MapPackInstaller/report_progress.sh MP-08 65 "Uploading the satellite imagery to the private map server."
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::error::The R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY repo secrets aren't set"; exit 1
+          fi
+          python3 -m pip install -q boto3
+          python3 -I tools/MapPackInstaller/publish_private_imagery.py upload "$RUNNER_TEMP/private-sat"
 
       - name: Commit and push
         id: commit
@@ -138,6 +169,20 @@ jobs:
           git fetch -q origin main
           git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The install commit isn't on main"; exit 1; }
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Switch the map to its new private imagery
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          [ -f "$RUNNER_TEMP/private-sat/imagery.json" ] || exit 0
+          echo MP-08 > "$RUNNER_TEMP/stage"
+          python3 -I tools/MapPackInstaller/publish_private_imagery.py activate "$RUNNER_TEMP/private-sat" \
+            --public-base "https://cdn.jsdelivr.net/gh/$REPO@$SHA/maps/atlas/" --manifest maps/atlas/tile-manifest.json
+          echo uploaded > "$RUNNER_TEMP/private-status"
 
       - name: Republish GitHub Pages
         env:
@@ -175,6 +220,7 @@ jobs:
               "MP-04": "the pack isn't a valid map pack, or couldn't be unpacked",
               "MP-05": "the map files couldn't be saved to GitHub",
               "MP-06": "the map files couldn't be published",
+              "MP-08": "the satellite imagery couldn't be uploaded to the private map server (check the R2 secrets)",
           }
           if os.environ.get("OUTCOME") == "cancelled":
               stage, why = "MP-07", "the install was cancelled or ran out of time on GitHub"
@@ -208,6 +254,11 @@ jobs:
               "buildings_url": url("buildings"),
               "roads_url": url("roads"),
               "tile_base": (cdn + "maps/atlas/") if (ok and p.get("tiles")) else "",
+              "private_sat_dataset": ((r.get("privateSat") or {}).get("dataset") or "") if ok else "",
+              "private_sat_base": "https://nasdara.patch-atlas.com/_team/assets/maps/atlas/" if ok and r.get("privateSat") else "",
+              "private_sat_maxzoom": ((r.get("privateSat") or {}).get("maxZoom") or 0) if ok else 0,
+              "private_sat_status": (open(os.path.join(os.environ["RUNNER_TEMP"], "private-status")).read().strip()
+                                     if ok and os.path.exists(os.path.join(os.environ["RUNNER_TEMP"], "private-status")) else ""),
               "place_names": json.dumps(r["placeNames"], ensure_ascii=False, separators=(",", ":"))
                              if ok and r.get("placeNames") else "",
           }

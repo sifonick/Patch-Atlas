@@ -3,13 +3,25 @@ Patch Atlas Map Exporter - launcher
 
 Starts a private local DayZ Dedicated Server on the chosen terrain with the
 map's mods loaded, runs the in-game sampler (mission-template.c) and copies the
-raw export to the output folder. Then, if Python is available, builds the
-Patch Atlas pack with build_atlas_pack.py.
+raw export to the output folder. With -Tiles it then takes the satellite image as
+top-down screenshots in the DayZ game (map_capture.py, offline mission; leave the PC
+alone while it runs). Then, if Python is available, builds the Patch Atlas pack with
+build_atlas_pack.py.
+
+Satellite source (-SatSource, with -Tiles):
+  screenshots       default: top-down in-game screenshots. The pack marks the layer
+                    private (dataset <map>.imagery.2d): it is not for the public repo.
+  none              no satellite layer
+  pbo-private-test  PRIVATE TESTING ONLY: the map's own texture files (PAA-derived,
+                    excluded by the compliance plan). Never share or install that pack.
+The screenshots are kept in <output>\captures\<world> and the capture carries on from
+the last saved shot when the export is run again.
 
 Examples
   .\Export-Map.ps1 -World deerisle -Mods "@CF;@DeerIsle"
   .\Export-Map.ps1 -World chernarusplus
-  .\Export-Map.ps1 -World chernarusplus -Tiles      (also builds the raster tiles; --tiles works too)
+  .\Export-Map.ps1 -World chernarusplus -Tiles      (raster tiles and the screenshot satellite layer; --tiles works too)
+  .\Export-Map.ps1 -World chernarusplus -Tiles -SatSource none
   .\Export-Map.ps1 -World namalsk -Mods "@CF;D:\Mods\@Namalsk Island;D:\Mods\@Namalsk Survival" -HeightSpacing 2
 #>
 [CmdletBinding(PositionalBinding = $false)]
@@ -26,6 +38,9 @@ param(
     [switch]$NoBuild,
     [switch]$Tiles,
     [switch]$SatSharpen,
+    [ValidateSet('screenshots', 'none', 'pbo-private-test')][string]$SatSource = 'screenshots',
+    # testing: only capture this part of the map, "X0 Z0 X1 Z1" in metres
+    [string]$CaptureArea,
     # anything else on the command line, such as the pack builder's --tiles spelling
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
@@ -44,13 +59,15 @@ foreach ($a in @($Rest)) {
         '^(--?|/)sat-?sharpen$' { $SatSharpen = $true; continue }
         '^(--?|/)sat-?upscale$' { Write-Host 'AI upscaling was removed from the exporter, so -SatUpscale is ignored.'; continue }
         '^(--?|/)no-?build$' { $NoBuild = $true; continue }
+        '^(--?|/)sat-?source[=:](screenshots|none|pbo-private-test)$' { $SatSource = $Matches[2]; continue }
+        '^(--?|/)no-?sat$'  { $SatSource = 'none'; continue }
         default             { $unknown += $a }
     }
 }
 if ($unknown.Count) {
     Write-Warning ("Not recognised, so ignored: " + ($unknown -join ' '))
     Write-Host 'Options: -World <name> -Mods "<@A;@B>" -ServerFolder <dir> -OutputFolder <dir> -MapId <id> -MapName "<name>"'
-    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -SatSharpen -NoBuild'
+    Write-Host '         -HeightSpacing <m> -CoarseSpacing <m> -Port <n> -Tiles -SatSource screenshots|none|pbo-private-test -SatSharpen -NoBuild'
     $answer = Read-Host 'Press Enter to carry on without them, or type N to stop'
     if ($answer -match '^\s*n') { exit 1 }
 }
@@ -106,6 +123,8 @@ $dest = [IO.Directory]::CreateDirectory($OutputFolder).FullName
 $profile = [IO.Directory]::CreateDirectory((Join-Path $dest "profiles\$World")).FullName
 $exportDir = Join-Path $profile "PatchAtlasExport\$World"
 $final = Join-Path $dest $World
+# screenshots live outside $final, which is replaced on every run
+$capDir = Join-Path $dest "captures\$World"
 $lockPath = Join-Path $profile 'export.lock'
 try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
 catch { throw "Another exporter is already using $profile. Use its window for progress." }
@@ -163,9 +182,16 @@ try {
             if (Test-Path $mission) { Remove-Item -LiteralPath $mission -Recurse -Force }
         }
     }
+    # captures from before they had their own folder: move them out so they survive
+    $oldCap = Join-Path $final 'captures'
+    if ((Test-Path -LiteralPath (Join-Path $oldCap 'capture.json')) -and !(Test-Path -LiteralPath $capDir)) {
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path $capDir)
+        Move-Item -LiteralPath $oldCap -Destination $capDir
+        Write-Host "Moved the earlier screenshots to $capDir"
+    }
     if (Test-Path $final) { Remove-Item -LiteralPath $final -Recurse -Force }
     Copy-Item -LiteralPath $exportDir -Destination $final -Recurse
-    # where the map's PBOs are, so the pack builder can take the satellite image from them
+    # where the map's PBOs are: only used by -SatSource pbo-private-test (private testing)
     # DLC maps (Sakhal, Nasdara) keep their terrain in their own server subfolder, e.g. <server>\nasdara\addons
     $satFrom = if ($modList.Count) { $modList } else {
         $dlc = Join-Path $server $World
@@ -175,15 +201,46 @@ try {
     Write-Host "Raw export ready: $final"
 } finally { $lock.Dispose() }
 
-if ($NoBuild) { return }
 $python = Get-Command py -ErrorAction SilentlyContinue
 $pyArgs = @('-3')
 if (!$python) { $python = Get-Command python -ErrorAction SilentlyContinue; $pyArgs = @() }
+
+# Satellite image: top-down screenshots in the game (resumable)
+$capOk = $false
+if ($Tiles -and $SatSource -eq 'screenshots') {
+    if (!$python) {
+        Write-Warning 'Python 3 not found, so no satellite screenshots were taken.'
+    } else {
+        Write-Host ''
+        Write-Host 'Satellite image: taking top-down screenshots in DayZ (offline, on a private capture mission).'
+        Write-Host 'LEAVE THE PC ALONE until this pass finishes: anything over the DayZ window ends up in the map.'
+        Write-Host "Large maps take one to two hours. To pause, create STOP.txt in $capDir; running the export again carries on."
+        $capArgs = $pyArgs + @((Join-Path $PSScriptRoot 'map_capture.py'), 'capture', '--export', $final, '--out', $capDir, '--launch')
+        if ($modArg) { $capArgs += @('--mods', $modArg) }
+        if ($CaptureArea) { $capArgs += @('--area') + @($CaptureArea -split '[\s,;]+' | Where-Object { $_ }) }
+        & $python.Source @capArgs
+        $capOk = ($LASTEXITCODE -eq 0)
+        if ($capOk) { Write-Host "Satellite screenshots: done ($capDir)" }
+        else { Write-Warning "Satellite screenshots not finished (see $capDir\capture-log.txt). The pack is built without a satellite layer; run the export again to carry on from the last shot." }
+    }
+}
+
+if ($NoBuild) { return }
 if (!$python) { Write-Host 'Python 3 not found. Install it from python.org, then run Build-Atlas-Pack.bat on the export folder.'; return }
 $builder = Join-Path $PSScriptRoot 'build_atlas_pack.py'
 $buildArgs = $pyArgs + @($builder, $final)
 if ($MapId) { $buildArgs += @('--map-id', $MapId) }
 if ($MapName) { $buildArgs += @('--map-name', $MapName) }
-if ($Tiles) { $buildArgs += '--tiles'; Write-Host 'Building the pack with raster tiles (--tiles): this takes longer.' }
-if ($Tiles -and $SatSharpen) { $buildArgs += '--sat-sharpen' }
+if ($Tiles) {
+    $buildArgs += '--tiles'; Write-Host 'Building the pack with raster tiles (--tiles): this takes longer.'
+    switch ($SatSource) {
+        'screenshots' { if ($capOk) { $buildArgs += @('--sat-from-captures', $capDir) } else { $buildArgs += '--no-sat' } }
+        'none' { $buildArgs += '--no-sat' }
+        'pbo-private-test' {
+            Write-Warning 'PRIVATE TEST ONLY: the satellite layer comes from the map''s own texture files. Do not share or install this pack.'
+            $buildArgs += '--sat-pbo-private-test'
+        }
+    }
+    if ($SatSharpen -and $SatSource -ne 'none') { $buildArgs += '--sat-sharpen' }
+}
 & $python.Source @buildArgs

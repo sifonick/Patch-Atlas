@@ -870,6 +870,12 @@ def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, qua
         if (ty + 1) % max(1, n // 16) == 0 or ty == n - 1:
             log(f"Satellite: row {ty + 1}/{n}")
     src.close()
+    build_pyramid(out_root, max_zoom, quality)
+    return n * n
+
+
+def build_pyramid(out_root, max_zoom, quality=90):
+    """Make sat zoom levels max_zoom-1 .. 0 from the finest level (four tiles -> one)."""
     for z in range(max_zoom - 1, -1, -1):
         m = 2 ** z
         for tx in range(m):
@@ -884,7 +890,6 @@ def build_sat_tiles(sources, world, size, out_root, max_zoom=6, report=None, qua
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 _save_jpg(canvas.resize((256, 256), Image.LANCZOS), p, quality)
         log(f"Satellite: zoom {z} done")
-    return n * n
 
 
 def main():
