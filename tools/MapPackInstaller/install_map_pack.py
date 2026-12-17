@@ -8,7 +8,7 @@ copies a pack into the repo under the key the website uses, updates the indexes 
 writes a summary the website uses to set up the map's layer.
 
     python install_map_pack.py PACK.zip --key chernarus --map-name Chernarus \
-        [--repo .] [--result result.json] [--dry-run]
+        [--repo .] [--result result.json] [--private-out DIR] [--dry-run]
 
 A pack that is split into parts (PACK.zip.001, .002 ...) can be given as several
 arguments: they are joined in the order given.
@@ -28,6 +28,16 @@ What goes where (<id> = the pack's mapId, <key> = --key):
     maps/<id>/...                           -> maps/<key>/...   (elevation tiles, heightmap)
     maps/atlas/tiles/<id>/...               -> maps/atlas/tiles/<key>/...  (only with --tiles packs)
     maps/atlas/tile-manifest-<id>.json      -> merged into maps/atlas/tile-manifest.json as <key>
+
+Satellite imagery is PRIVATE and never goes into the repo (content compliance plan):
+    * a pack's satellite layer from top-down in-game screenshots (pack.json
+      provenance.satellite.distribution "private") is written to --private-out instead,
+      under the same paths (maps/atlas/tiles/<key>/sat/...), for the workflow to upload to
+      the private Cloudflare R2 bucket as dataset <key>.imagery.2d. Without --private-out
+      it is left out.
+    * any other satellite layer (PAA-derived from the map's files, or of unknown origin) is
+      left out altogether.
+The result's "privateLayers" says what was routed where.
 
 Tile layers are replaced one by one: a layer the pack doesn't carry (paper, labels ...) is
 left as it is. The satellite layer is only replaced when the pack's imagery has at least
@@ -252,7 +262,16 @@ def sat_is_worse(new, old):
     return n < o * SAT_KEEP_RATIO, z, n, o
 
 
-def install(zip_paths, repo, key, map_name, dry_run=False):
+def sat_route(pack):
+    """'private' when the pack's satellite layer may go to private storage, else 'drop'."""
+    prov = (pack.get("provenance") or {}).get("satellite") or {}
+    if prov.get("method") == "Top-down in-game screenshots" and prov.get("notGameFiles") is True \
+            and prov.get("distribution") == "private":
+        return "private"
+    return "drop"
+
+
+def install(zip_paths, repo, key, map_name, dry_run=False, private_out=None):
     if not KEY_RE.match(key):
         raise PackError(f"Map key '{key}' must be lower-case letters, digits, - or _.")
     repo = os.path.abspath(repo)
@@ -297,6 +316,31 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 continue
             if dst:
                 plan.append((rel, dst, info))
+        # satellite imagery never goes into the (public) repo
+        sat_pre = f"maps/atlas/tiles/{key}/sat/"
+        sat_files = [p for p in plan if p[1].startswith(sat_pre)]
+        plan = [p for p in plan if not p[1].startswith(sat_pre)]
+        route = sat_route(pack) if sat_files else ""
+        private = {}
+        if route == "private":
+            private["sat"] = {"dataset": f"{key}.imagery.2d", "prefix": sat_pre, "files": len(sat_files),
+                              "written": bool(private_out) and not dry_run}
+            if private_out and not dry_run:
+                for rel, dst, info in sat_files:
+                    full = os.path.join(os.path.abspath(private_out), *dst.split("/"))
+                    os.makedirs(os.path.dirname(full), exist_ok=True)
+                    with zf.open(info) as src, open(full, "wb") as out:
+                        shutil.copyfileobj(src, out)
+                log(f"Satellite: {len(sat_files)} private screenshot tiles (dataset {key}.imagery.2d) "
+                    f"written to {private_out}, not to the repo")
+            elif dry_run:
+                log(f"Satellite: {len(sat_files)} private screenshot tiles (dataset {key}.imagery.2d) "
+                    f"would go to {private_out or 'nowhere (no --private-out)'}, not to the repo")
+            else:
+                log(f"Satellite: {len(sat_files)} private screenshot tiles left out (no --private-out)")
+        elif route == "drop":
+            log(f"Satellite: {len(sat_files)} tiles left out: only private top-down screenshot imagery is "
+                "accepted (PAA-derived or unmarked imagery is excluded by the compliance plan)")
         if not any(d.startswith("data/buildings/") for _, d, _ in plan) and \
                 not any(d.startswith(f"maps/{key}/elevation/") for _, d, _ in plan):
             raise PackError("The pack has neither buildings nor terrain, so there is nothing to install.")
@@ -360,6 +404,7 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 entry = json.loads(json.dumps(entry).replace(f"tiles/{pid}/", f"tiles/{key}/"))
                 entry["name"] = map_name
                 lay = entry.get("layers") or {}
+                lay.pop("sat", None)        # the pack's own sat layer is never public (see above)
                 if keep_sat:
                     lay["sat"] = cur_sat
                 # layers the pack doesn't carry keep their current entry (their tiles stay too)
@@ -458,6 +503,7 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
         "placeNames": place_names_json(labels, key, map_name, pack.get("world"), size) if labels else None,
         "files": len(plan),
         "skipped": skipped,
+        "privateLayers": private,
     }
     return result
 
@@ -469,6 +515,8 @@ def main():
     ap.add_argument("--map-name", help="display name of the map on the website (default: the pack's mapName)")
     ap.add_argument("--repo", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     ap.add_argument("--result", help="write the summary JSON here")
+    ap.add_argument("--private-out", metavar="DIR",
+                    help="write private layers (screenshot satellite tiles) here instead of leaving them out")
     ap.add_argument("--dry-run", action="store_true", help="check the pack and list what would change")
     a = ap.parse_args()
     try:
@@ -477,7 +525,7 @@ def main():
             with open_zip(a.zip) as zf:
                 _, members = strip_common_root(safe_members(zf))
                 key = json.loads(zf.read(dict(members)["pack.json"]))["mapId"]
-        res = install(a.zip, a.repo, key.lower(), a.map_name, a.dry_run)
+        res = install(a.zip, a.repo, key.lower(), a.map_name, a.dry_run, a.private_out)
     except (PackError, zipfile.BadZipFile, json.JSONDecodeError, OSError) as e:
         res = {"ok": False, "error": str(e) if not isinstance(e, zipfile.BadZipFile) else
                "The file isn't a valid zip (or a part is missing)."}

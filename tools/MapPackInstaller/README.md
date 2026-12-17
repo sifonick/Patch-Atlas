@@ -32,6 +32,17 @@ pack. A pack split into parts can be given as several files, in order.
 | `maps/<id>/elevation/...` | `maps/<key>/elevation/...` (old tiles are removed first) |
 | `maps/atlas/tiles/<id>/...` + `tile-manifest-<id>.json` | `maps/atlas/tiles/<key>/...` + an entry in `maps/atlas/tile-manifest.json` |
 
+**Satellite imagery never goes into this repo** (content compliance plan). A pack whose
+satellite layer comes from top-down in-game screenshots (`pack.json`
+`provenance.satellite.distribution = "private"`) has those tiles written to `--private-out`
+instead; the workflow uploads them to the private Cloudflare R2 bucket (dataset
+`<key>.imagery.2d`, same paths `maps/atlas/tiles/<key>/sat/...`) and tells the website
+(`private_sat_dataset`, `private_sat_prefix`, `private_sat_status` = `uploaded`, `held` when the
+R2 secrets aren't set up, or `failed`). Any other satellite imagery (PAA-derived or unmarked) is
+dropped. The manifest entry never gets the pack's `sat` layer, so the public map keeps its
+current base (or the topo stand-in). Serving the private tiles to signed-in team members is the
+job of the map gateway Worker on Cloudflare.
+
 `result.json` holds what the website needs: map size, terrain height range, file paths and
 the place names converted to the website's Place names JSON format.
 

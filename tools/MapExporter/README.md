@@ -42,14 +42,18 @@ Double-click **`Open Map Exporter.bat`**. It opens the Patch Atlas Map Exporter 
    Sakhal and Nasdara are DLC maps that ship with the DayZ Server, so they need no mod either.
    **Add folder…** takes any other mod folder.
 3. **Options**: tick *Include map imagery (tiles)* for custom maps, and choose where to save.
-   With it ticked the pack also gets the map's own **satellite image**, taken from the map's files (see below).
-4. Press **Start export**. The window shows each pass, a progress bar and the log. When it's
+   *Satellite image: top-down in-game screenshots* is ticked with it (the app remembers your choice):
+   after the export, DayZ opens in a window and photographs the map from straight above (see
+   [below](#satellite-image-top-down-in-game-screenshots)). **Leave the PC alone during that pass**:
+   anything over the DayZ window ends up in the map. Steam must be running and signed in.
+4. Press **Start export**. The window shows each pass (*Sat screenshots* with the shot count and
+   the time left), a progress bar and the log. When it's
    done, **Show pack in folder** points at `PatchAtlas-<world>-pack.zip`, ready to upload on the
    website (Settings > General > Install a map pack).
 
 The app runs `Export-Map.ps1` with the same options described below, so everything here
 still applies. It needs Python 3 (python.org); the .bat opens the download page if it's
-missing, and the app installs numpy and Pillow for the pack builder if they're missing.
+missing, and the app installs numpy, Pillow and mss for the pack builder if they're missing.
 **Stop** ends the export and tidies the temporary server files; starting again carries on
 from the last finished pass. The **Add shortcuts** button adds Desktop and Start menu shortcuts with the app's own icon
 and AppUserModelID (`PatchAtlas.MapExporter`), so it gets its own taskbar button and pin.
@@ -89,14 +93,21 @@ Settings are remembered in `%APPDATA%\PatchAtlas\MapExporter`.
    | `-ServerFolder` | auto | folder containing `DayZServer_x64.exe` |
    | `-OutputFolder` | `Exports` | where results go |
    | `-NoBuild` | | export only, skip the pack builder |
-| `-Tiles` | | also build the raster tiles, including the map's satellite image (`--tiles` works too); without it the pack has no base map |
+   | `-Tiles` | | also build the raster tiles and take the satellite screenshots (`--tiles` works too); without it the pack has no base map |
+   | `-SatSource` | `screenshots` | with `-Tiles`: `screenshots` (top-down in-game screenshots), `none` (no satellite layer), or `pbo-private-test` (**private testing only**, see below) |
+   | `-CaptureArea` | whole map | testing: only photograph `"X0 Z0 X1 Z1"` (metres) |
 
    The console shows progress. A 16 km map takes a few hours, mostly the surface pass.
    It is safe to stop: run it again and it continues from the last finished pass
-   (heights, then objects, then surfaces).
+   (heights, then objects, then surfaces, then the satellite screenshots from the last saved shot).
 
-4. When it's done, the pack builder runs on its own and writes
-   `Exports\<world>\PatchAtlas-<id>-pack.zip`.
+4. With `-Tiles`, the satellite screenshots are taken next (DayZ opens in a window: leave the PC
+   alone). They are kept in `Exports\captures\<world>\`, outside the export folder, which is
+   replaced on every run. If the capture doesn't finish, the pack is built without a satellite
+   layer and the next run carries on.
+5. When it's done, the pack builder runs on its own and writes
+   `Exports\<world>\PatchAtlas-<id>-pack.zip`. **Note:** each run replaces the whole
+   `Exports\<world>\` folder, so move packs you want to keep out of it first.
 
 To rebuild a pack (for example with different rules, or with raster tiles):
 
@@ -104,17 +115,28 @@ To rebuild a pack (for example with different rules, or with raster tiles):
 Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle"
 ```
 
-For an export made before satellite support (no `mods.txt` in the export folder), say where the
-map's mod folders are:
+With satellite screenshots already taken:
 
 ```bat
-Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle" --sat-from "D:\SteamLibrary\steamapps\workshop\content\221100\<map id>"
+Build-Atlas-Pack.bat "Exports\deerisle" --tiles --map-name "Deer Isle" --sat-from-captures "Exports\captures\deerisle"
 ```
 
-## Satellite image from top-down screenshots (for packs that will be shared)
+## Satellite image: top-down in-game screenshots
 
-Under the content compliance plan the satellite layer must come from **top-down in-game
-screenshots**, not from the game's texture files (PAA-derived imagery is excluded).
+The satellite layer comes from **top-down in-game screenshots** and nothing else by default.
+This is required by the content compliance plan (PAA-derived imagery, converted from the game's
+texture files, is excluded), and:
+
+* **The layer is private.** `pack.json` marks it so:
+  `provenance.satellite.distribution = "private"`, `provenance.satellite.dataset = "<id>.imagery.2d"`,
+  and `privateLayers.sat` names its folder (`maps/atlas/tiles/<id>/sat/`). The manifest entry's `sat`
+  layer has `"private": true`. An install must route these tiles to private storage (Cloudflare,
+  behind the website's team sign-in), never the public repo or CDN: `build_atlas_pack.py --install`
+  skips them.
+* **No public rollout** of screenshot imagery without Simon's approval. Screenshots don't come with
+  redistribution rights, so keep packs with a satellite layer private.
+
+The export (app or `Export-Map.ps1 -Tiles`) takes the screenshots for you. To run the steps by hand,
 `map_capture.py` takes them:
 
 1. Export the map as usual (heights are needed to line the shots up).
@@ -125,7 +147,7 @@ screenshots**, not from the game's texture files (PAA-derived imagery is exclude
    This starts DayZ offline in a window on a small mission (`map-capture/init.c`) that hides the
    HUD, holds midday and clear weather and points a camera straight down. The script steps it over a
    grid of 400 m cells, 1500 m above the highest ground in each, and saves a screenshot of the game
-   window per cell in `Exports\<world>\captures\shots\`, with the camera position, exposure reading and
+   window per cell in `<captures folder>\shots\` (the export uses `Exports\captures\<world>\`), with the camera position, exposure reading and
    SHA-256 of each in `shots.jsonl`. It calibrates itself first (moves the camera 60 m east and north
    over land and measures how far the picture moves), then aims for 0.5 m per pixel.
    Chernarus is about 1,500 shots at 3-4 seconds each.
@@ -138,10 +160,11 @@ screenshots**, not from the game's texture files (PAA-derived imagery is exclude
    (`--grid` draws the shot edges).
 4. Build the pack from it:
    ```
-   py -3 build_atlas_pack.py Exports\chernarusplus --tiles --map-name Chernarus --sat-from-captures Exports\chernarusplus\captures
+   py -3 build_atlas_pack.py Exports\chernarusplus --tiles --map-name Chernarus --sat-from-captures Exports\captures\chernarusplus
    ```
    Each output pixel is projected into the shot that covers it using the exported ground height there
-   (ortho-rectification), and neighbouring shots are blended over 40 m at their edges.
+   (ortho-rectification), and neighbouring shots are blended over 40 m at their edges. Each shot's
+   brightness is matched to its neighbours over land, and sea glare is evened out.
    `pack.json` gets a `provenance.satellite` record (method, game version, capture dates, shot count,
    tool commit, processing, hash of `shots.jsonl`), and `report.txt` says where the imagery came from.
 
@@ -149,7 +172,12 @@ Known limits: trees and tall buildings lean slightly outward near shot edges (at
 1500 m up); the sea shows sun glint that changes across each shot, which leaves faint bands on open
 water.
 
-## Satellite image from the map's files (PAA-derived: not for shared packs)
+## Satellite image from the map's files (PRIVATE TESTING ONLY)
+
+**Never for a pack that is shared or installed.** This route is excluded by the compliance plan and
+is off unless asked for explicitly: `Export-Map.ps1 -Tiles -SatSource pbo-private-test`, or
+`build_atlas_pack.py --tiles --sat-pbo-private-test`. Such a pack is marked
+`"distribution": "private-test-only"` and its report carries a warning.
 
 Every DayZ terrain carries its own satellite image: the map maker's satellite texture is cut into
 overlapping squares (`<world>\data\layers\s_XXX_YYY_lco.paa`), and each square's terrain material
@@ -159,7 +187,7 @@ all read in plain Python, nothing else to install), cuts away the overlaps and w
 `maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg` in the same layout as the official maps.
 
 * `Export-Map.ps1` writes the mod folders it loaded to `mods.txt` in the export folder, and the pack
-  builder looks there. `--sat-from "<folder>;<folder>"` overrides it, `--no-sat` skips it.
+  builder looks there (only with `--sat-pbo-private-test`). `--sat-from "<folder>;<folder>"` overrides it.
 * When the squares' materials can't be read, the layout is worked out from the squares themselves
   (they are assumed to cover the map edge to edge, and the overlap is measured by matching edges).
 * Maps whose PBOs are protected (encrypted) can't be read; the report says so and the pack simply
@@ -186,7 +214,7 @@ all read in plain Python, nothing else to install), cuts away the overlaps and w
 | `maps/<id>/elevation/terrain/{z}/{x}/{y}.png` | Terrarium height tiles, same as the existing `elevation` folders |
 | `maps/<id>/elevation/hillshade/...`, `tile-settings.json` | hillshade overlay and its settings |
 | `maps/<id>/elevation/<id>_height16.png` | full-resolution 16-bit heightmap (range in `tile-settings.json`) |
-| with `--tiles`: `maps/atlas/tiles/<id>/{topo,sat,roads,buildings}/...` | 256 px XYZ tiles z0-6: a relief and land-cover base map, the map's own satellite image (`sat`) when its PBOs can be read, plus road and building overlays |
+| with `--tiles`: `maps/atlas/tiles/<id>/{topo,sat,roads,buildings}/...` | 256 px XYZ tiles z0-6: a relief and land-cover base map, the satellite image from top-down screenshots (`sat`, **private**), plus road and building overlays |
 | with `--tiles`: `maps/atlas/tile-manifest-<id>.json` | the tile-manifest entry for those layers |
 
 Coordinates match the rest of the repo: DayZ metres, X east, Z north, origin south-west;

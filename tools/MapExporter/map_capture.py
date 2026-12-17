@@ -613,7 +613,7 @@ def cmd_capture(a):
             m.done_with_shot()
             done += 1
             k += 1
-            if done % 25 == 0 or k == len(todo):
+            if done % 10 == 0 or k == len(todo):
                 el = time.time() - t_start
                 left = (len(todo) - k) * el / done
                 log(f"{k}/{len(todo)} shots ({el / done:.1f} s each), about {left / 3600:.1f} h left "
@@ -636,6 +636,9 @@ def cmd_capture(a):
         log(f"All {len(cells)} shots taken.")
         if not a.keep_game:
             m.quit()
+    else:
+        log(f"Capture not finished: {meta['shotCount']} of {len(cells)} shots saved. Run it again to carry on.")
+        sys.exit(3)
 
 
 # --------------------------------------------------------------------------- stitching

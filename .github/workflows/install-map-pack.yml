@@ -7,8 +7,19 @@
 # republishes GitHub Pages and then tells the website the result, so the website can set
 # up the map's layer (terrain, buildings, roads, place names) without any manual steps.
 #
+# Satellite imagery is private (content compliance plan): it never goes into this public
+# repo. A pack's satellite layer from top-down in-game screenshots is uploaded to the private
+# Cloudflare R2 bucket instead (dataset <key>.imagery.2d, under maps/atlas/tiles/<key>/sat/),
+# where only the website's signed-in team pages can read it through the map gateway Worker.
+# Any other satellite imagery (PAA-derived or unmarked) is dropped. Without the R2 secrets
+# below the private tiles are not published anywhere (fail closed) and the website is told so.
+#
 # One-time setup (repo Settings > Secrets and variables > Actions):
-#   secret BUBBLE_API_TOKEN   an API token from Bubble (Settings > API > API tokens)
+#   secret BUBBLE_API_TOKEN       an API token from Bubble (Settings > API > API tokens)
+#   secret R2_ACCOUNT_ID          the Cloudflare account id
+#   secret R2_ACCESS_KEY_ID       an R2 API token's access key, "Object Read & Write" on the
+#   secret R2_SECRET_ACCESS_KEY   private bucket only, and its secret
+#   secret R2_PRIVATE_BUCKET      the private bucket's name (never a public bucket)
 # The website calls this workflow with a fine-grained GitHub token that has
 # "Actions: read and write" on this repository only.
 name: Install map pack
@@ -113,7 +124,36 @@ jobs:
           bash tools/MapPackInstaller/report_progress.sh MP-04 50 "Checking the pack and copying the map files."
           python3 -I tools/MapPackInstaller/install_map_pack.py "$RUNNER_TEMP"/pack/part.* \
             --repo . --key "${{ steps.key.outputs.key }}" --map-name "$MAP_NAME" \
-            --result "$RUNNER_TEMP/result.json"
+            --private-out "$RUNNER_TEMP/private" --result "$RUNNER_TEMP/result.json"
+
+      - name: Upload private layers to Cloudflare R2
+        id: private
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          src="$RUNNER_TEMP/private"
+          if [ ! -d "$src" ] || [ -z "$(find "$src" -type f -print -quit)" ]; then
+            echo "status=" >> "$GITHUB_OUTPUT"; echo "No private layers in this pack."; exit 0
+          fi
+          n=$(find "$src" -type f | wc -l)
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::warning::$n private satellite tiles were not published: the R2 secrets are not set up."
+            echo "status=held" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          bash tools/MapPackInstaller/report_progress.sh MP-04 70 "Uploading the private satellite image ($n tiles)."
+          if aws s3 sync "$src/" "s3://$R2_BUCKET/" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+                --only-show-errors --no-progress; then
+            echo "Uploaded $n private tiles."
+            echo "status=uploaded" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Uploading the private satellite tiles failed; the rest of the map installs."
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+          fi
+          rm -rf "$src"
 
       - name: Commit and push
         id: commit
@@ -152,6 +192,7 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
           KEY: ${{ steps.key.outputs.key }}
           OUTCOME: ${{ job.status }}
+          PRIVATE_STATUS: ${{ steps.private.outputs.status }}
         run: |
           case "$CALLBACK" in
             https://*.bubbleapps.io/*|https://*/api/1.1/wf/*) ;;
@@ -210,6 +251,10 @@ jobs:
               "tile_base": (cdn + "maps/atlas/") if (ok and p.get("tiles")) else "",
               "place_names": json.dumps(r["placeNames"], ensure_ascii=False, separators=(",", ":"))
                              if ok and r.get("placeNames") else "",
+              # private satellite layer: served only through the map gateway, never the CDN
+              "private_sat_dataset": ((r.get("privateLayers") or {}).get("sat") or {}).get("dataset", "") if ok else "",
+              "private_sat_prefix": ((r.get("privateLayers") or {}).get("sat") or {}).get("prefix", "") if ok else "",
+              "private_sat_status": os.environ.get("PRIVATE_STATUS", "") if ok else "",
           }
           print(json.dumps(body, ensure_ascii=False))
           PY
