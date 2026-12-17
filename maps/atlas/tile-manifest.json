@@ -56,7 +56,9 @@
           "minZoom": 0,
           "maxNativeZoom": 6,
           "maxZoom": 6,
-          "tilesPerPyramid": 5461
+          "tilesPerPyramid": 5461,
+          "private": true,
+          "dataset": "chernarusplus.imagery.2d"
         },
         "paper": {
           "tileTemplate": "tiles/chernarus/paper/{z}/{x}/{y}.jpg",
