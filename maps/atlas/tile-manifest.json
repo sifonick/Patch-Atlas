@@ -49,16 +49,6 @@
           "maxZoom": 6,
           "tilesPerPyramid": 5461
         },
-        "sat": {
-          "tileTemplate": "tiles/chernarus/topo/{z}/{x}/{y}.jpg",
-          "format": "image/jpeg",
-          "tileSize": 256,
-          "minZoom": 0,
-          "maxNativeZoom": 6,
-          "maxZoom": 6,
-          "tilesPerPyramid": 5461,
-          "standIn": "topo"
-        },
         "paper": {
           "tileTemplate": "tiles/chernarus/paper/{z}/{x}/{y}.jpg",
           "format": "image/jpeg",
@@ -107,10 +97,20 @@
         "privateSat": {
           "dataset": "chernarus.imagery.2d",
           "maxZoom": 6,
-          "version": 1797514297,
+          "version": 1797543503,
           "tileSize": 256,
           "tileTemplate": "tiles/chernarus/sat/{z}/{x}/{y}.jpg",
           "gateway": "https://nasdara.patch-atlas.com/_team/assets/maps/atlas/"
+        },
+        "sat": {
+          "tileTemplate": "tiles/chernarus/topo/{z}/{x}/{y}.jpg",
+          "format": "image/jpeg",
+          "tileSize": 256,
+          "minZoom": 0,
+          "maxNativeZoom": 6,
+          "maxZoom": 6,
+          "tilesPerPyramid": 5461,
+          "standIn": "topo"
         }
       }
     },
