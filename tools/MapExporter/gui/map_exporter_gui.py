@@ -485,6 +485,13 @@ class App:
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
                        highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
         self.label(b, "Crisper roads and edges. It can't add detail the map doesn't have.", 9, MUTED).pack(anchor="w", padx=(48, 0))
+        self.sat_review = tk.BooleanVar()
+        tk.Checkbutton(b, text="Let me review the satellite map before the pack is built", variable=self.sat_review,
+                       font=self.FS(10), bg=SURFACE, fg=INK, selectcolor=FIELD, activebackground=SURFACE,
+                       activeforeground=INK, highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
+        self.label(b, "After the screenshots are checked, the whole map opens in your browser. Click any squares "
+                      "that look wrong, then Save and continue: those are taken again.", 9, MUTED, wraplength=330,
+                   justify="left").pack(anchor="w", padx=(48, 0))
         row = tk.Frame(b, bg=SURFACE)
         row.pack(fill="x", pady=(10, 0))
         self.label(row, "Save to", semi=True).pack(side="left", padx=(0, 12))
@@ -593,6 +600,7 @@ class App:
         self.tiles.set(bool(c.get("tiles", True)))
         self.sat_shots.set(bool(c.get("sat_screenshots", True)))
         self.sat_sharpen.set(bool(c.get("sat_sharpen", False)))
+        self.sat_review.set(bool(c.get("sat_review", False)))
         self.out.set(c.get("out") or str(TOOL / "Exports"))
         self.height_spacing.set(str(c.get("height_spacing", 4)))
         self.port.set(str(c.get("port", 2462)))
@@ -605,7 +613,7 @@ class App:
         self.cfg.pop("sat_upscale", None)  # setting of the AI upscale option, since removed
         self.cfg.update(server=self.server.get().strip(), world=self.world.get().strip(), map_name=self.map_name.get().strip(),
                         tiles=self.tiles.get(), sat_screenshots=self.sat_shots.get(),
-                        sat_sharpen=self.sat_sharpen.get(), out=self.out.get().strip(), mods=self.mods,
+                        sat_sharpen=self.sat_sharpen.get(), sat_review=self.sat_review.get(), out=self.out.get().strip(), mods=self.mods,
                         height_spacing=self.height_spacing.get(), port=self.port.get().strip(),
                         auto_world=self.auto_world, auto_name=self.auto_name)
         save_settings(self.cfg)
@@ -817,6 +825,8 @@ class App:
             args += ["-SatSource", "screenshots" if self.sat_shots.get() else "none"]
             if self.sat_shots.get() and self.sat_sharpen.get():
                 args.append("-SatSharpen")
+            if self.sat_shots.get() and self.sat_review.get():
+                args.append("-ReviewSat")
         test = os.environ.get("PA_EXPORTER_TEST_CMD")
         if test:
             return json.loads(test) + args

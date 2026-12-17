@@ -132,3 +132,27 @@ def test_misaligned_calibration_is_corrected(tmp_path):
     res = shot_qa.check(cap, planned=map_capture.planned_cells(cap), log=lambda *_: None)
     assert res["retake"] == [], res["flagged"]
     assert res["status"] == "passed"
+
+
+def test_review_page_saves_the_marked_squares(tmp_path):
+    """The review page's server: state lists the shots and the check's picks; a saved selection
+    becomes qa/retake.txt (unknown names dropped); tiles are stitched on request."""
+    import shot_review
+    folder = str(tmp_path / "cap")
+    make_captures(folder, bad=False)
+    cap = map_capture.Captures(folder)
+    cap.prepare(gains=True, water=False)
+    rv = shot_review.Review(cap, log=lambda *_: None)
+    st = rv.state()
+    assert len(st["shots"]) == 64 and st["selected"] == []
+    out = rv.save({"retake": ["r001_c002.jpg", "nonsense.jpg"], "notes": {"r001_c002.jpg": "trees missing"}})
+    assert out["count"] == 1
+    with open(os.path.join(folder, "qa", "retake.txt")) as f:
+        assert f.read().split() == ["r001_c002.jpg"]
+    st = rv.state()
+    assert st["selected"] == ["r001_c002.jpg"] and st["notes"]["r001_c002.jpg"] == "trees missing"
+    jpg = rv.tile(1, 0, 1)
+    assert jpg[:2] == b"\xff\xd8"
+    assert rv.tile(9, 0, 0) is None
+    # the retake step takes the saved list
+    assert shot_qa.retake(folder, ["r001_c002.jpg"]) == 1

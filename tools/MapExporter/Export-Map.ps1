@@ -1,4 +1,4 @@
-<#
+﻿<#
 Patch Atlas Map Exporter - launcher
 
 Starts a private local DayZ Dedicated Server on the chosen terrain with the
@@ -44,6 +44,8 @@ param(
     # the shot check: how many times bad shots are retaken automatically, and whether to build anyway
     [int]$SatRetakes = 2,
     [switch]$AcceptSatQa,
+    # after each check, open the whole map in the browser to mark (or clear) squares to retake
+    [switch]$ReviewSat,
     # anything else on the command line, such as the pack builder's --tiles spelling
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
@@ -231,8 +233,26 @@ if ($Tiles -and $SatSource -eq 'screenshots') {
         for ($round = 0; $capOk; $round++) {
             Write-Host 'Satellite screenshots: checking them for blur, pop-ups, frozen frames and gaps.'
             & $python.Source @checkArgs
-            if ($LASTEXITCODE -eq 0) { Write-Host 'Satellite check: passed.'; break }
-            if ($LASTEXITCODE -ne 2) { Write-Warning 'Satellite check could not run.'; $capOk = $false; break }
+            $checkCode = $LASTEXITCODE
+            if ($checkCode -ne 0 -and $checkCode -ne 2) { Write-Warning 'Satellite check could not run.'; $capOk = $false; break }
+            if ($ReviewSat) {
+                # the whole map in the browser: the check's picks start marked; add or clear squares, then Save and continue
+                Write-Host 'Satellite review: opening the map in your browser. Mark the squares to retake, then press Save and continue.'
+                & $python.Source @($pyArgs + @((Join-Path $PSScriptRoot 'map_capture.py'), 'review', '--captures', $capDir, '--wait'))
+                $marked = @(Get-Content (Join-Path $capDir 'qa\retake.txt') -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })
+                if ($marked.Count -eq 0) {
+                    Write-Host 'Satellite review: nothing marked to retake.'
+                    if ($checkCode -ne 0) { $AcceptSatQa = $true }      # you looked and kept the flagged shots
+                    break
+                }
+                if ($round -ge $SatRetakes) { Write-Warning "Satellite review: $($marked.Count) square(s) still marked after $SatRetakes retake round(s); run the export again to retake them."; if (!$AcceptSatQa) { $capOk = $false }; break }
+                Write-Host "Satellite review: retaking $($marked.Count) marked square(s) (round $($round + 1) of $SatRetakes). LEAVE THE PC ALONE."
+                & $python.Source @($pyArgs + @((Join-Path $PSScriptRoot 'map_capture.py'), 'retake', '--captures', $capDir))
+                & $python.Source @capArgs
+                if ($LASTEXITCODE -ne 0) { Write-Warning 'Satellite retake did not finish.'; $capOk = $false; break }
+                continue
+            }
+            if ($checkCode -eq 0) { Write-Host 'Satellite check: passed.'; break }
             if ($round -ge $SatRetakes) {
                 Write-Warning "Satellite check: bad shots are left after $SatRetakes retake round(s). See $capDir\qa\report.html."
                 if (!$AcceptSatQa) { Write-Warning 'The pack is built without a satellite layer. Run the export again to retake them, or add -AcceptSatQa to use them as they are.'; $capOk = $false }
