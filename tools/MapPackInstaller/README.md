@@ -52,6 +52,7 @@ If an install fails, the message sent back starts with an error code for the sta
 | MP-05 | Save | The map files couldn't be committed and pushed to main (the install now fails here instead of reporting a commit GitHub refused) |
 | MP-06 | Publish | GitHub Pages couldn't be started |
 | MP-07 | Any | The run was cancelled or hit the 45 minute time limit |
+| MP-08 | Imagery | The screenshot satellite tiles couldn't be uploaded to the private map gateway (R2 secrets missing or wrong) |
 
 The website adds two of its own when GitHub goes quiet:
 
@@ -59,3 +60,23 @@ The website adds two of its own when GitHub goes quiet:
 |-------|---------|
 | MP-90 | The install never started: GitHub didn't pick it up within 5 minutes |
 | MP-91 | The install stopped reporting: no progress for 20 minutes |
+
+## Satellite imagery (private, Cloudflare)
+
+Satellite tiles never go into this repository, because it is public. When a pack's
+`pack.json` says its satellite layer is **top-down in-game screenshots**
+(`provenance.satellite`, written by the Map Exporter's capture step), the installer packs those
+tiles into a few `.bin` files with an index (`--private-imagery DIR`) and
+`publish_private_imagery.py` uploads them to the R2 bucket behind the map gateway
+(`pa-map-session-gateway`, nasdara.patch-atlas.com) under `imagery/<key>/`, then points
+`imagery/registry.json` at the new version. The gateway serves them at
+`/_team/assets/maps/atlas/tiles/<key>/sat/{z}/{x}/{y}.jpg` only to a signed-in team session, and
+only while the dataset `<key>.imagery.2d` has Private on (and isn't locked) in the owner
+dashboard's Content compliance tab.
+
+In the public `tile-manifest.json` the map's `sat` layer becomes the relief stand-in, and a
+`privateSat` entry says where the private layer is. A satellite layer taken from the game's
+texture files (PAA), or with no provenance, is left out entirely.
+
+One-time setup: repo secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (an R2 API
+token with Object Read & Write on that bucket only), optional `R2_BUCKET`.

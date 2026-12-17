@@ -29,6 +29,12 @@ What goes where (<id> = the pack's mapId, <key> = --key):
     maps/atlas/tiles/<id>/...               -> maps/atlas/tiles/<key>/...  (only with --tiles packs)
     maps/atlas/tile-manifest-<id>.json      -> merged into maps/atlas/tile-manifest.json as <key>
 
+Satellite imagery never goes into this (public) repository. A pack whose satellite layer
+was made from top-down in-game screenshots (pack.json provenance.satellite) has its sat tiles
+packed for the private Cloudflare map gateway instead (--private-imagery DIR, uploaded by
+publish_private_imagery.py); the public manifest then shows the relief base for that map.
+A satellite layer taken from the game's texture files (PAA) or of unknown origin is dropped.
+
 Tile layers are replaced one by one: a layer the pack doesn't carry (paper, labels ...) is
 left as it is. The satellite layer is only replaced when the pack's imagery has at least
 about as much detail as the map's current satellite tiles, so a pack built from a
@@ -68,6 +74,9 @@ MAX_UNPACKED = 4 * 1024 ** 3  # refuse zip bombs: 4 GB unpacked at most
 # No file the website reads is anywhere near that (tiles are KB, data JSON a few MB), so a
 # bigger file (e.g. a raw 16-bit height map) is left out instead.
 MAX_FILE = 95 * 1024 ** 2
+# private satellite tiles are packed into .bin files of about this size for the map gateway
+PRIVATE_BIN = 90 * 1024 ** 2
+GATEWAY_ASSETS = "https://nasdara.patch-atlas.com/_team/assets/maps/atlas/"
 
 
 class PackError(Exception):
@@ -252,7 +261,49 @@ def sat_is_worse(new, old):
     return n < o * SAT_KEEP_RATIO, z, n, o
 
 
-def install(zip_paths, repo, key, map_name, dry_run=False):
+def sat_source(pack):
+    """'screenshots' when the pack says its satellite layer is top-down in-game screenshots,
+    'textures' when it came from the game's texture (PAA) files, else 'unknown'."""
+    sat = ((pack.get("provenance") or {}).get("satellite")) or {}
+    if not isinstance(sat, dict) or not sat:
+        return "unknown"
+    text = json.dumps(sat).lower()
+    if sat.get("paaDerived") or sat.get("paa_derived") or "paa" in str(sat.get("method", "")).lower() \
+            or "texture" in str(sat.get("method", "")).lower():
+        return "textures"
+    if "screenshot" in text:
+        return "screenshots"
+    return "unknown"
+
+
+def pack_private_sat(zf, sat_members, key, out_dir, version, provenance):
+    """Pack sat tiles [(zip info, 'z/x/y')] into sat-v<version>-<n>.bin files plus an index
+    {"z/x/y": [bin, offset, length]} in out_dir, the layout the map gateway serves."""
+    os.makedirs(out_dir, exist_ok=True)
+    index, n, off, out, max_z = {}, 0, 0, None, 0
+    for info, zxy in sorted(sat_members, key=lambda t: [int(v) for v in t[1].split("/")]):
+        data = zf.read(info)
+        if out is None or (off and off + len(data) > PRIVATE_BIN):
+            if out:
+                out.close()
+                n += 1
+            out, off = open(os.path.join(out_dir, f"sat-v{version}-{n}.bin"), "wb"), 0
+        out.write(data)
+        index[zxy] = [n, off, len(data)]
+        off += len(data)
+        max_z = max(max_z, int(zxy.split("/")[0]))
+    if out:
+        out.close()
+    with open(os.path.join(out_dir, f"sat-v{version}-index.json"), "w", encoding="utf-8") as f:
+        json.dump(index, f, separators=(",", ":"))
+    meta = {"key": key, "dataset": f"{key}.imagery.2d", "version": version, "bins": n + 1 if index else 0,
+            "maxZoom": max_z, "tiles": len(index), "provenance": provenance}
+    with open(os.path.join(out_dir, "imagery.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+    return meta
+
+
+def install(zip_paths, repo, key, map_name, dry_run=False, private_dir=None, version=None):
     if not KEY_RE.match(key):
         raise PackError(f"Map key '{key}' must be lower-case letters, digits, - or _.")
     repo = os.path.abspath(repo)
@@ -297,6 +348,26 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                 continue
             if dst:
                 plan.append((rel, dst, info))
+        # satellite tiles never go into the public repo (see the module notes)
+        sat_pre = f"maps/atlas/tiles/{key}/sat/"
+        sat_members = [(info, dst[len(sat_pre):-4]) for _, dst, info in plan
+                       if dst.startswith(sat_pre) and dst.endswith(".jpg")
+                       and re.match(r"^\d+/\d+/\d+$", dst[len(sat_pre):-4])]
+        plan = [p for p in plan if not p[1].startswith(sat_pre)]
+        sat_src = sat_source(pack)
+        private_sat = None
+        if sat_members and sat_src == "screenshots" and private_dir and not dry_run:
+            import time
+            private_sat = pack_private_sat(zf, sat_members, key, private_dir, version or int(time.time()),
+                                           (pack.get("provenance") or {}).get("satellite"))
+            log(f"Satellite: {private_sat['tiles']} screenshot tiles packed for the private map gateway "
+                f"({private_sat['bins']} files, zoom 0-{private_sat['maxZoom']}); none go into the repo")
+        elif sat_members and sat_src == "screenshots":
+            log(f"Satellite: {len(sat_members)} screenshot tiles found; no --private-imagery folder, "
+                "so they were left out")
+        elif sat_members:
+            log(f"Satellite: left out {len(sat_members)} tiles: the pack doesn't show they are top-down "
+                f"in-game screenshots (source: {sat_src}), and game-texture imagery may not be used")
         if not any(d.startswith("data/buildings/") for _, d, _ in plan) and \
                 not any(d.startswith(f"maps/{key}/elevation/") for _, d, _ in plan):
             raise PackError("The pack has neither buildings nor terrain, so there is nothing to install.")
@@ -368,7 +439,17 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
                             os.path.isdir(os.path.join(repo, "maps", "atlas", "tiles", key, name)):
                         lay[name] = layer
                 entry["layers"] = lay
-                if "sat" not in lay and "topo" in lay:
+                if private_sat:
+                    lay["privateSat"] = {"dataset": private_sat["dataset"], "maxZoom": private_sat["maxZoom"],
+                                         "version": private_sat["version"], "tileSize": 256,
+                                         "tileTemplate": f"tiles/{key}/sat/{{z}}/{{x}}/{{y}}.jpg",
+                                         "gateway": GATEWAY_ASSETS}
+                if keep_sat:
+                    pass
+                elif lay.get("sat") and not lay["sat"].get("standIn") and not os.path.isdir(
+                        os.path.join(repo, "maps", "atlas", "tiles", key, "sat")):
+                    lay.pop("sat")
+                if (private_sat or "sat" not in lay) and "topo" in lay:
                     # no satellite imagery in this pack: the relief base stands in for it, so every
                     # map view (2D, 3D, public map) shows a base map instead of empty satellite tiles
                     lay["sat"] = dict(lay["topo"], standIn="topo")
@@ -456,6 +537,8 @@ def install(zip_paths, repo, key, map_name, dry_run=False):
             "tiles": f"maps/atlas/tiles/{key}/" if manifest_entry else "",
         },
         "placeNames": place_names_json(labels, key, map_name, pack.get("world"), size) if labels else None,
+        "privateSat": private_sat and {k: private_sat[k] for k in ("dataset", "version", "maxZoom", "tiles", "bins")},
+        "satSource": sat_src,
         "files": len(plan),
         "skipped": skipped,
     }
@@ -470,6 +553,8 @@ def main():
     ap.add_argument("--repo", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     ap.add_argument("--result", help="write the summary JSON here")
     ap.add_argument("--dry-run", action="store_true", help="check the pack and list what would change")
+    ap.add_argument("--private-imagery", help="pack screenshot satellite tiles into this folder for the map gateway")
+    ap.add_argument("--imagery-version", type=int, help="version number for the private imagery (default: now)")
     a = ap.parse_args()
     try:
         key = a.key or site_key(a.map_name)
@@ -477,7 +562,7 @@ def main():
             with open_zip(a.zip) as zf:
                 _, members = strip_common_root(safe_members(zf))
                 key = json.loads(zf.read(dict(members)["pack.json"]))["mapId"]
-        res = install(a.zip, a.repo, key.lower(), a.map_name, a.dry_run)
+        res = install(a.zip, a.repo, key.lower(), a.map_name, a.dry_run, a.private_imagery, a.imagery_version)
     except (PackError, zipfile.BadZipFile, json.JSONDecodeError, OSError) as e:
         res = {"ok": False, "error": str(e) if not isinstance(e, zipfile.BadZipFile) else
                "The file isn't a valid zip (or a part is missing)."}
