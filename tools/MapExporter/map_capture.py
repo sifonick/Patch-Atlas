@@ -50,7 +50,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 TOOL_VERSION = "map_capture 1"
-STITCH_VERSION = "map_capture stitch 2 (brightness matching, sea glint)"
+STITCH_VERSION = "map_capture stitch 3 (overlap alignment, brightness matching, sea glint)"
+REGISTER_VERSION = 1
 MISSION_TEMPLATE = os.path.join(HERE, "map-capture", "init.c")
 FILL = (46, 58, 52)          # same as sat_tiles.py: where there is no imagery
 
@@ -659,11 +660,124 @@ class Captures:
         self.order = []
         self.gains = {}          # file -> per-channel brightness factor (prepare())
         self.wfield = None       # sea glare correction (prepare())
+        self.reg = None          # alignment correction (register()): global 2x2 G and per-shot offsets
+        self.reg_t = {}
+
+    # ---- alignment: neighbouring shots must show the same ground at the same place -------------
+
+    def pair_offset(self, s, t, di, mpp=1.0, block=112.0, along=(-133.0, 0.0, 133.0)):
+        """How far the picture of shot t sits from shot s where they overlap (t is the east neighbour
+        when di, else the north one). Matches blocks of land along the shared edge. Returns a list of
+        (dx_m, dz_m, peak, colour_step, where) per usable block: (dx, dz) is the content shift from s to t
+        in metres (east, north), colour_step the largest per-channel difference of the block means."""
+        cx0, cz0, cx1, cz1 = s["cell"]
+        out = []
+        n = int(round(block / mpp))
+        for off in along:
+            xc, zc = (cx1, (cz0 + cz1) / 2 + off) if di else ((cx0 + cx1) / 2 + off, cz1)
+            X = xc - block / 2 + (np.arange(n) + 0.5) * mpp
+            Z = zc + block / 2 - (np.arange(n) + 0.5) * mpp
+            XX, ZZ = np.meshgrid(X, Z)
+            land = self.ground.at_raw(XX, ZZ) > 1.0
+            if land.mean() < 0.8:
+                continue              # the sea moves between shots: no use for matching
+            a, oka = self.sample(s, XX, ZZ)
+            b, okb = self.sample(t, XX, ZZ)
+            ok = (oka & okb).reshape(n, n)
+            if ok.mean() < 0.85:
+                continue
+            a = a.reshape(n, n, 3); b = b.reshape(n, n, 3)
+            ga, gb = gray(a), gray(b)
+            if ga.std() < 3 or gb.std() < 3:
+                continue              # flat ground: nothing to match on
+            du, dv, peak = phase_shift(ga, gb)
+            m = ok & land
+            step = float(np.abs(a[m].mean(0) - b[m].mean(0)).max())
+            out.append((du * mpp, -dv * mpp, peak, step, (float(xc), float(zc))))
+        return out
+
+    def neighbour_pairs(self):
+        for (i, j), s in sorted(self.shots.items()):
+            for di, dj in ((1, 0), (0, 1)):
+                t = self.shots.get((i + di, j + dj))
+                if t:
+                    yield (i, j), (i + di, j + dj), s, t, di
+
+    def register(self, min_peak=0.08):
+        """Correct where each shot's pixels land on the map, from the shots themselves.
+
+        The capture measures the camera's scale once, from three calibration shots; a small error there
+        (a few percent) puts neighbouring shots metres apart at their shared edge, which the blend turns
+        into doubled, smeared ground. Here every overlap is matched, and one correction for the whole
+        set (G, a 2x2 matrix: scale, stretch and turn) plus a small offset for each shot are solved so
+        the overlaps agree: a shot is read at (X, Z) - G (X - cam, Z - cam) - offset."""
+        path = os.path.join(self.folder, "registration.json")
+        self.reg = None
+        key = self._cache_key() + f"-r{REGISTER_VERSION}"
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            if d.get("key") == key:
+                self.reg = np.array(d["G"], np.float64)
+                self.reg_t = {k: tuple(v) for k, v in d["offsets"].items()}
+                return d
+        keys = sorted(self.shots)
+        idx = {k: n for n, k in enumerate(keys)}
+        meas = []
+        log(f"Alignment: matching the overlaps of {len(keys)} shots")
+        for ka, kb, s, t, di in self.neighbour_pairs():
+            for dx, dz, peak, _, _ in self.pair_offset(s, t, di):
+                if peak >= min_peak:
+                    ca, cb = s["camera"], t["camera"]
+                    meas.append((idx[ka], idx[kb], dx, dz, cb[0] - ca[0], cb[2] - ca[2], min(1.0, peak / 0.2)))
+        if len(meas) < 20:
+            log(f"Alignment: only {len(meas)} usable overlaps; left as captured")
+            return None
+        n = len(keys)
+        # content shift s -> t = e_s - e_t, e_k(P) = G (P - cam_k) + o_k  =>  shift = G (cam_t - cam_s) + o_s - o_t
+        use = np.ones(len(meas), bool)
+        for rnd in range(3):
+            rows = [m for m, u in zip(meas, use) if u]
+            nr = len(rows)
+            A = np.zeros((2 * nr + 2 * n, 4 + 2 * n))
+            b = np.zeros(2 * nr + 2 * n)
+            for r, (p, q, dx, dz, ex, ez, w) in enumerate(rows):
+                for c, val in ((0, dx), (1, dz)):
+                    e = 2 * r + c
+                    A[e, 2 * c] = ex * w; A[e, 2 * c + 1] = ez * w
+                    A[e, 4 + 2 * p + c] += w; A[e, 4 + 2 * q + c] -= w
+                    b[e] = val * w
+            A[2 * nr:, 4:] = np.eye(2 * n) * 0.3           # offsets stay small unless the overlaps need them
+            x = np.linalg.lstsq(A, b, rcond=None)[0]
+            G = x[:4].reshape(2, 2)
+            off = x[4:].reshape(n, 2)
+            res = np.array([np.hypot(G[0] @ (ex, ez) + off[p, 0] - off[q, 0] - dx,
+                                     G[1] @ (ex, ez) + off[p, 1] - off[q, 1] - dz)
+                            for (p, q, dx, dz, ex, ez, w) in meas])
+            new = res < max(3.0, 4 * np.median(res[use]))
+            if (new == use).all():
+                break
+            use = new
+        before = np.array([np.hypot(dx, dz) for (_, _, dx, dz, _, _, _) in meas])
+        self.reg = G
+        self.reg_t = {self.shots[k]["file"]: (float(off[idx[k], 0]), float(off[idx[k], 1])) for k in keys}
+        info = {"key": key, "G": G.tolist(), "offsets": {k: list(v) for k, v in self.reg_t.items()},
+                "overlaps": len(meas), "used": int(use.sum()),
+                "mismatchBeforeMedian": round(float(np.median(before)), 2),
+                "mismatchAfterMedian": round(float(np.median(res[use])), 2),
+                "scaleEast": round(1 - G[0, 0], 5), "scaleNorth": round(1 - G[1, 1], 5)}
+        log(f"Alignment: {len(meas)} overlap matches; edge mismatch {info['mismatchBeforeMedian']:.1f} m -> "
+            f"{info['mismatchAfterMedian']:.1f} m (scale east x{info['scaleEast']:.4f}, north x{info['scaleNorth']:.4f})")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(info, f)
+        return info
 
     # ---- brightness: each shot's own exposure and the sea's sun glint ------------------------
 
-    def prepare(self, gains=True, water=True):
-        """Work out the brightness corrections. Results are kept in the captures folder."""
+    def prepare(self, gains=True, water=True, align=True):
+        """Work out the alignment and brightness corrections. Results are kept in the captures folder."""
+        if align:
+            self.register()
         if gains:
             self.solve_gains()
         if water:
@@ -671,7 +785,11 @@ class Captures:
 
     def _cache_key(self):
         with open(os.path.join(self.folder, "shots.jsonl"), "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()[:16]
+            h = hashlib.sha256(f.read())
+        h.update(json.dumps(sorted(self.shots)).encode())     # retaken shots change the set
+        if self.reg is not None:
+            h.update(json.dumps(self.reg.tolist()).encode())
+        return h.hexdigest()[:16]
 
     def sample(self, s, X, Z):
         """Colour of shot s at world points X, Z (same-shape arrays): (N, 3) float32 and a valid mask."""
@@ -681,6 +799,10 @@ class Captures:
         img = self.image(s)
         Hh, Ww = img.shape[:2]
         dx, dz = X - camx, Z - camz
+        if self.reg is not None:      # where the shot really shows (X, Z): see register()
+            t = self.reg_t.get(s["file"], (0.0, 0.0))
+            g = self.reg
+            dx, dz = dx - (g[0, 0] * dx + g[0, 1] * dz) - t[0], dz - (g[1, 0] * dx + g[1, 1] * dz) - t[1]
         u = (self.M[0, 0] * dx + self.M[0, 1] * dz) / D + (Ww - 1) / 2
         v = (self.M[1, 0] * dx + self.M[1, 1] * dz) / D + (Hh - 1) / 2
         smp, ok = bilinear(img, u.ravel(), v.ravel())
