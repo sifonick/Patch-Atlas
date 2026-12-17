@@ -32,6 +32,11 @@ pack. A pack split into parts can be given as several files, in order.
 | `maps/<id>/elevation/...` | `maps/<key>/elevation/...` (old tiles are removed first) |
 | `maps/atlas/tiles/<id>/...` + `tile-manifest-<id>.json` | `maps/atlas/tiles/<key>/...` + an entry in `maps/atlas/tile-manifest.json` |
 
+**Satellite imagery never goes into this repo** (content compliance plan); see
+"Satellite imagery (private, Cloudflare)" below. The website is told the outcome in
+`private_sat_dataset`, `private_sat_maxzoom` and `private_sat_status` (`uploaded`, or `held` when
+the R2 secrets aren't set up, so the tiles are published nowhere).
+
 `result.json` holds what the website needs: map size, terrain height range, file paths and
 the place names converted to the website's Place names JSON format.
 

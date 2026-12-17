@@ -262,17 +262,17 @@ def sat_is_worse(new, old):
 
 
 def sat_source(pack):
-    """'screenshots' when the pack says its satellite layer is top-down in-game screenshots,
-    'textures' when it came from the game's texture (PAA) files, else 'unknown'."""
+    """'screenshots' only when pack.json says the satellite layer is top-down in-game screenshots,
+    not from the game's files, for private distribution (written by the Map Exporter's capture
+    step); 'textures' when it is marked as game-texture (PAA) imagery; else 'unknown'."""
     sat = ((pack.get("provenance") or {}).get("satellite")) or {}
     if not isinstance(sat, dict) or not sat:
         return "unknown"
-    text = json.dumps(sat).lower()
-    if sat.get("paaDerived") or sat.get("paa_derived") or "paa" in str(sat.get("method", "")).lower() \
-            or "texture" in str(sat.get("method", "")).lower():
-        return "textures"
-    if "screenshot" in text:
+    if sat.get("method") == "Top-down in-game screenshots" and sat.get("notGameFiles") is True \
+            and sat.get("distribution") == "private":
         return "screenshots"
+    if sat.get("paaDerived") or "paa" in json.dumps(sat).lower() or "texture" in str(sat.get("method", "")).lower():
+        return "textures"
     return "unknown"
 
 

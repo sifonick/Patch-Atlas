@@ -49,7 +49,8 @@ OLIVE, OLIVE_HI, AMBER, AMBER_HI, AMBER_INK = "#6b7c3e", "#7d9149", "#e5a830", "
 HIGHLIGHT, GOOD, BAD = "#b5c97c", "#8fbf5a", "#e0705c"
 SLOGAN = "Map it. Find it. Ship it."
 
-STAGES = ["Start server", "Heights", "Objects", "Roads & surfaces", "Build pack"]
+STAGES = ["Start server", "Heights", "Objects", "Roads & surfaces", "Sat screenshots", "Build pack"]
+CAPTURE, PACK = 4, 5          # STAGES index of the screenshot pass and of the pack build
 
 
 # ---------------------------------------------------------------- settings
@@ -207,43 +208,60 @@ class Progress:
     """Turns the exporter's log lines into a stage and an overall fraction."""
     RX = [
         (re.compile(r"Exporting '"), 0, None),
+        (re.compile(r"Satellite image: taking top-down screenshots"), CAPTURE, 0.0),
+        (re.compile(r"\d+ shots of [\d.]+ m cover the area"), CAPTURE, 0.01),
+        (re.compile(r"Calibrat"), CAPTURE, 0.02),
+        (re.compile(r"(\d+)/(\d+) shots \("), CAPTURE, "shots"),
+        (re.compile(r"Satellite screenshots: done|Satellite screenshots not finished"), CAPTURE, 1.0),
         (re.compile(r"Starting export of"), 1, None),
         (re.compile(r"Heights rows (\d+)/(\d+)"), 1, "frac"),
         (re.compile(r"Objects: scanning"), 2, None),
         (re.compile(r"Objects rows (\d+)/(\d+)"), 2, "frac"),
         (re.compile(r"Surfaces: \d+ block rows"), 3, None),
         (re.compile(r"Surface block rows (\d+)/(\d+)"), 3, "frac"),
-        (re.compile(r"Raw export ready"), 4, 0.0),
-        (re.compile(r"Terrain: reading heights"), 4, 0.04),
-        (re.compile(r"Terrain: \d+ tiles"), 4, 0.12),
-        (re.compile(r"Objects: reading"), 4, 0.18),
-        (re.compile(r"Roads: tile (\d+)/(\d+)"), 4, "roads"),
-        (re.compile(r"Roads: tracing"), 4, 0.45),
-        (re.compile(r"Road pieces|Roads from road pieces"), 4, 0.45),
-        (re.compile(r"Tiles: preparing topo base"), 4, 0.55),
-        (re.compile(r"Tiles: zoom (\d+) done"), 4, "zoom"),
-        (re.compile(r"Satellite: looking"), 4, 0.80),
-        (re.compile(r"Satellite: row (\d+)/(\d+)"), 4, "sat"),
-        (re.compile(r"Satellite: zoom (\d+) done"), 4, 0.95),
-        (re.compile(r"Pack: .+\.zip"), 4, 0.98),
-        (re.compile(r"^\s*(\[[\d:]+\]\s*)?Done\.\s*$"), 4, 1.0),
+        (re.compile(r"Raw export ready"), "raw", 0.0),
+        (re.compile(r"Terrain: reading heights"), PACK, 0.04),
+        (re.compile(r"Terrain: \d+ tiles"), PACK, 0.12),
+        (re.compile(r"Objects: reading"), PACK, 0.18),
+        (re.compile(r"Roads: tile (\d+)/(\d+)"), PACK, "roads"),
+        (re.compile(r"Roads: tracing"), PACK, 0.45),
+        (re.compile(r"Road pieces|Roads from road pieces"), PACK, 0.45),
+        (re.compile(r"Tiles: preparing topo base"), PACK, 0.55),
+        (re.compile(r"Tiles: zoom (\d+) done"), PACK, "zoom"),
+        (re.compile(r"Satellite: looking|Satellite: stitching"), PACK, 0.80),
+        (re.compile(r"Satellite: row (\d+)/(\d+)"), PACK, "sat"),
+        (re.compile(r"Satellite: zoom (\d+) done"), PACK, 0.95),
+        (re.compile(r"Pack: .+\.zip"), PACK, 0.98),
+        (re.compile(r"^\s*(\[[\d:]+\]\s*)?Done\.\s*$"), PACK, 1.0),
     ]
 
-    def __init__(self, tiles):
+    def __init__(self, tiles, capture=False):
         # rough share of the total time each stage takes
-        w = [1, 14, 30, 35, 20] if not tiles else [1, 11, 24, 29, 35]
+        if not tiles:
+            w = [1, 14, 30, 35, 0, 20]
+        elif not capture:
+            w = [1, 11, 24, 29, 0, 35]
+        else:
+            w = [1, 8, 17, 20, 30, 24]
         tot = float(sum(w))
         self.start = [sum(w[:i]) / tot for i in range(len(w))]
         self.size = [x / tot for x in w]
         self.stage, self.frac = 0, 0.0
-        self.tiles = tiles
+        self.tiles, self.capture = tiles, bool(tiles and capture)
+        self.shots = None           # (taken, of) during the screenshot pass
 
     def feed(self, line):
         for rx, stage, how in self.RX:
             m = rx.search(line)
             if not m:
                 continue
-            if how == "frac":
+            if stage == "raw":
+                stage = CAPTURE if self.capture else PACK
+            if how == "shots":
+                a, b = int(m.group(1)), max(1, int(m.group(2)))
+                self.shots = (a, b)
+                f = 0.03 + 0.97 * a / b
+            elif how == "frac":
                 a, b = int(m.group(1)), max(1, int(m.group(2)))
                 f = a / b
             elif how == "roads":
@@ -454,7 +472,14 @@ class App:
         tk.Checkbutton(b, text="Include map imagery (tiles)", variable=self.tiles, font=self.FS(10), bg=SURFACE,
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
                        highlightthickness=0, bd=0).pack(anchor="w")
-        self.label(b, "Base map plus the satellite image from the map mod. Adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
+        self.label(b, "Base map, roads and buildings as map tiles. Adds some time.", 9, MUTED).pack(anchor="w", padx=(24, 0))
+        self.sat_shots = tk.BooleanVar()
+        tk.Checkbutton(b, text="Satellite image: top-down in-game screenshots", variable=self.sat_shots, font=self.FS(10),
+                       bg=SURFACE, fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
+                       highlightthickness=0, bd=0).pack(anchor="w", padx=(24, 0), pady=(6, 0))
+        self.label(b, "DayZ opens and photographs the map from straight above (one to two hours for a large map). "
+                      "Leave the PC alone while it runs: anything over the DayZ window ends up in the map. "
+                      "The image is kept private.", 9, MUTED, wraplength=330, justify="left").pack(anchor="w", padx=(48, 0))
         self.sat_sharpen = tk.BooleanVar()
         tk.Checkbutton(b, text="Sharpen the satellite image", variable=self.sat_sharpen, font=self.FS(10), bg=SURFACE,
                        fg=INK, selectcolor=FIELD, activebackground=SURFACE, activeforeground=INK,
@@ -566,6 +591,7 @@ class App:
         self.world.set(c.get("world", ""))
         self.map_name.set(c.get("map_name", ""))
         self.tiles.set(bool(c.get("tiles", True)))
+        self.sat_shots.set(bool(c.get("sat_screenshots", True)))
         self.sat_sharpen.set(bool(c.get("sat_sharpen", False)))
         self.out.set(c.get("out") or str(TOOL / "Exports"))
         self.height_spacing.set(str(c.get("height_spacing", 4)))
@@ -578,7 +604,8 @@ class App:
     def remember(self):
         self.cfg.pop("sat_upscale", None)  # setting of the AI upscale option, since removed
         self.cfg.update(server=self.server.get().strip(), world=self.world.get().strip(), map_name=self.map_name.get().strip(),
-                        tiles=self.tiles.get(), sat_sharpen=self.sat_sharpen.get(), out=self.out.get().strip(), mods=self.mods,
+                        tiles=self.tiles.get(), sat_screenshots=self.sat_shots.get(),
+                        sat_sharpen=self.sat_sharpen.get(), out=self.out.get().strip(), mods=self.mods,
                         height_spacing=self.height_spacing.get(), port=self.port.get().strip(),
                         auto_world=self.auto_world, auto_name=self.auto_name)
         save_settings(self.cfg)
@@ -723,7 +750,14 @@ class App:
         self.say("Log copied to the clipboard.", "me")
 
     def set_stage(self, stage, done=False, failed=False):
+        prog = getattr(self, "prog", None)
+        capture = prog.capture if prog else (self.tiles.get() and self.sat_shots.get())
         for i, chip in enumerate(self.chips):
+            if i == CAPTURE:
+                chip.configure(text=STAGES[i] if capture else STAGES[i] + " (off)")
+                if not capture:
+                    chip.configure(bg=FIELD, fg=LINE)
+                    continue
             if failed and i == stage:
                 chip.configure(bg=BAD, fg=AMBER_INK)
             elif i < stage or (done and i == stage):
@@ -780,7 +814,8 @@ class App:
             args += ["-MapName", self.map_name.get().strip()]
         if self.tiles.get():
             args.append("-Tiles")
-            if self.sat_sharpen.get():
+            args += ["-SatSource", "screenshots" if self.sat_shots.get() else "none"]
+            if self.sat_shots.get() and self.sat_sharpen.get():
                 args.append("-SatSharpen")
         test = os.environ.get("PA_EXPORTER_TEST_CMD")
         if test:
@@ -798,10 +833,17 @@ class App:
         else:
             messagebox.showwarning(APP, problem, parent=self.root)
             return
+        capture = self.tiles.get() and self.sat_shots.get()
+        if capture and not os.environ.get("PA_EXPORTER_TEST_CMD") and not messagebox.askokcancel(
+                APP, "After the export, DayZ opens in a window and takes the satellite image as top-down "
+                     "screenshots (one to two hours for a large map).\n\nLeave the PC alone during that pass: don't "
+                     "move or cover the DayZ window, and don't use the mouse or keyboard. Anything over the "
+                     "window ends up in the map.\n\nSteam must be running and signed in. Start now?", parent=self.root):
+            return
         self.remember()
         self.running, self.stopping = True, False
         self.zip_path, self.error_line = None, ""
-        self.prog = Progress(self.tiles.get())
+        self.prog = Progress(self.tiles.get(), capture)
         self.started_at = time.time()
         self.result.pack_forget()
         self.start_btn.configure(state="disabled", text="EXPORTING…", bg=FIELD, fg=MUTED)
@@ -834,19 +876,19 @@ class App:
         self.q.put(("end", code))
 
     def _check_python(self):
-        """The pack builder needs numpy and Pillow; install them now rather than fail after hours."""
+        """The pack builder needs numpy and Pillow, the screenshot pass mss; install them now rather than fail after hours."""
         if os.environ.get("PA_EXPORTER_TEST_CMD"):
             return
         py = find_python()
         kw = dict(stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW)
         try:
-            ok = subprocess.run(py + ["-c", "import numpy, PIL"], timeout=60, **kw).returncode == 0
+            ok = subprocess.run(py + ["-c", "import numpy, PIL, mss"], timeout=60, **kw).returncode == 0
         except Exception:
             return
         if ok:
             return
-        self.q.put(("line", "Installing numpy and Pillow for the pack builder (one time only)…", "me"))
-        r = subprocess.run(py + ["-m", "pip", "install", "--user", "numpy", "pillow"], timeout=900, **kw)
+        self.q.put(("line", "Installing numpy, Pillow and mss for the pack builder (one time only)…", "me"))
+        r = subprocess.run(py + ["-m", "pip", "install", "--user", "numpy", "pillow", "mss"], timeout=900, **kw)
         for line in (r.stdout + r.stderr).splitlines()[-6:]:
             self.q.put(("line", line, "err" if r.returncode else None))
 
@@ -885,6 +927,12 @@ class App:
             self.bar["value"] = int(self.prog.overall * 1000)
             self.set_stage(self.prog.stage)
             text = re.sub(r"^\[[\d:]+\]\s*", "", line).strip()
+            if self.prog.stage == CAPTURE:
+                eta = re.search(r"about ([\d.]+) h left \(finish around ([\d:]+)\)", line)
+                if self.prog.shots:
+                    a, n = self.prog.shots
+                    text = f"{a} of {n} shots" + (f", about {eta.group(1)} h left (done around {eta.group(2)})" if eta else "")
+                text += ". Leave the PC alone until this pass ends."
             self.status.configure(text=f"{STAGES[self.prog.stage]}: {text}" if self.prog.stage else
                                   "Starting the DayZ server. Large maps take a few hours in all.")
 

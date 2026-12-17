@@ -26,7 +26,10 @@ Output, inside <export folder>/pack/ and zipped as PatchAtlas-<id>-pack.zip:
     maps/<id>/elevation/<id>_height16.png      full-resolution 16-bit heightmap
     with --tiles also:
     maps/atlas/tiles/<id>/{topo,roads,buildings}/{z}/{x}/{y}.(jpg|webp)
-    maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg  the map's own satellite image, when its PBOs are found
+    maps/atlas/tiles/<id>/sat/{z}/{x}/{y}.jpg  satellite image from top-down in-game screenshots
+                                             (--sat-from-captures). PRIVATE: pack.json marks it
+                                             distribution "private" (dataset <id>.imagery.2d), so an
+                                             install keeps it out of the public repo.
     maps/atlas/tile-manifest-<id>.json         manifest entry for the tiles above
 
 Requires Python 3.9+, numpy and Pillow:  py -3 -m pip install numpy pillow
@@ -1039,6 +1042,23 @@ def sat_sources(exp, given):
     return []
 
 
+def private_sat(map_id, distribution="private"):
+    """How a pack marks its satellite layer: private, never for the public repo or CDN."""
+    return {"distribution": distribution, "dataset": f"{map_id}.imagery.2d",
+            "files": f"maps/atlas/tiles/{map_id}/sat/",
+            "publicRollout": "not approved: screenshots only, kept private unless Simon approves a public release"}
+
+
+def private_prefixes(pack_dir):
+    """Folders (relative, '/' separated) that pack.json marks private."""
+    try:
+        with open(os.path.join(pack_dir, "pack.json"), encoding="utf-8") as f:
+            layers = json.load(f).get("privateLayers") or {}
+    except (OSError, ValueError):
+        return []
+    return [v["files"] for v in layers.values() if isinstance(v, dict) and v.get("files")]
+
+
 def tile_manifest_entry(map_id, name, size, max_zoom, sat=False):
     def layer(n, ext, fmt, mz=max_zoom):
         return {"tileTemplate": f"tiles/{map_id}/{n}/{{z}}/{{x}}/{{y}}.{ext}", "format": fmt, "tileSize": 256,
@@ -1055,10 +1075,18 @@ def tile_manifest_entry(map_id, name, size, max_zoom, sat=False):
 # --------------------------------------------------------------------------- install into a repo
 
 def install(pack_dir, repo, map_id, map_name, size, building_count, manifest_entry):
+    private = private_prefixes(pack_dir)
+    if private:
+        log("Install: private layers are not copied into the repo: " + ", ".join(private))
+        manifest_entry = json.loads(json.dumps(manifest_entry or {})) or None
+        for e in (manifest_entry or {}).values():
+            e["layers"].pop("sat", None)
     for root, _, files in os.walk(pack_dir):
         for fn in files:
             rel = os.path.relpath(os.path.join(root, fn), pack_dir)
             if rel in ("pack.json", "report.txt") or rel.startswith(os.path.join("maps", "atlas", "tile-manifest-")):
+                continue
+            if any(rel.replace(os.sep, "/").startswith(p) for p in private):
                 continue
             dst = os.path.join(repo, rel)
             if rel.startswith(os.path.join("data", "roads", "edits", "")):
@@ -1097,10 +1125,16 @@ def main():
     ap.add_argument("--rules", help="atlas-rules.json overriding the classification rules")
     ap.add_argument("--tiles", action="store_true", help="also render topo, road and building raster tiles")
     ap.add_argument("--max-zoom", type=int, default=6, help="highest zoom for --tiles (default 6)")
-    ap.add_argument("--sat-from", metavar="FOLDERS",
-                    help="with --tiles: mod folders (or .pbo files) holding the map, separated by ';', to take its "
-                         "satellite image from (default: the folders listed in <export>/mods.txt)")
+    ap.add_argument("--sat-from-captures", metavar="FOLDER",
+                    help="with --tiles: build the satellite layer from top-down in-game screenshots taken with "
+                         "map_capture.py (its captures folder). Without it the pack has no satellite layer.")
     ap.add_argument("--no-sat", action="store_true", help="with --tiles: skip the satellite layer")
+    ap.add_argument("--sat-pbo-private-test", action="store_true",
+                    help="PRIVATE TESTING ONLY, never for a pack that is shared or installed: take the satellite "
+                         "layer from the map's own texture files (PAA-derived, excluded by the compliance plan)")
+    ap.add_argument("--sat-from", metavar="FOLDERS",
+                    help="with --sat-pbo-private-test: mod folders (or .pbo files) holding the map, separated by ';' "
+                         "(default: the folders listed in <export>/mods.txt)")
     ap.add_argument("--sat-quality", type=int, default=90, help="JPEG quality of the satellite tiles, 1-95 (default 90)")
     ap.add_argument("--sat-sharpen", action="store_true", help="lightly sharpen the satellite image (crisper edges)")
     ap.add_argument("--terrain-zoom", type=int, help="highest zoom for terrain tiles (default: matches the height spacing)")
@@ -1273,20 +1307,51 @@ def main():
             root = os.path.join(out, "maps", "atlas", "tiles", map_id)
             n_tiles = render_tiles(exp, rules, root, map_id, a.max_zoom, heights, roads, foot, bj)
             n_sat = 0
-            sat_src = sat_sources(exp, a.sat_from)
             if a.no_sat:
                 pass
-            elif not sat_src:
+            elif a.sat_from_captures:
+                from map_capture import Ground, build_capture_tiles
+                try:
+                    cap_dir = os.path.abspath(a.sat_from_captures)
+                    n_sat, prov = build_capture_tiles(cap_dir, exp.size, root, a.max_zoom, report,
+                                                      max(1, min(95, a.sat_quality)), a.sat_sharpen,
+                                                      ground=Ground(exp.folder, cap_dir))
+                    prov.update(private_sat(map_id))
+                    pack.setdefault("provenance", {})["satellite"] = prov
+                    pack["privateLayers"] = {"sat": private_sat(map_id)}
+                    report.append(f"Satellite: PRIVATE layer (dataset {map_id}.imagery.2d). It must not be published "
+                                  "in the public repo; a website install routes it to private storage.")
+                except Exception as e:
+                    shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
+                    n_sat = 0
+                    report.append(f"Satellite: captures could not be used ({type(e).__name__}: {e}); the pack has no sat layer.")
+                    log(f"Satellite: failed ({e})")
+            elif not a.sat_pbo_private_test:
+                report.append("Satellite: none. Take top-down screenshots with map_capture.py and build with "
+                              "--sat-from-captures to add one.")
+            elif not sat_sources(exp, a.sat_from):
                 report.append("Satellite: no map folders given (--sat-from or mods.txt), so the pack has no sat layer.")
             else:
                 try:
-                    n_sat = build_sat_tiles(sat_src, exp.world, exp.size, root, a.max_zoom, report,
+                    n_sat = build_sat_tiles(sat_sources(exp, a.sat_from), exp.world, exp.size, root, a.max_zoom, report,
                                             max(1, min(95, a.sat_quality)), a.sat_sharpen)
+                    if n_sat:
+                        pack.setdefault("provenance", {})["satellite"] = {
+                            "method": "PAA-derived imagery: the map's satellite textures read from its PBO files",
+                            "notGameFiles": False,
+                            "note": "Game texture conversion. Excluded under the content compliance plan; "
+                                    "private testing only, never share or install this pack.",
+                            **private_sat(map_id, "private-test-only")}
+                        pack["privateLayers"] = {"sat": private_sat(map_id, "private-test-only")}
+                        report.append("Satellite: WARNING PRIVATE TEST ONLY. This layer was converted from the game's own "
+                                      "texture files (PAA-derived). Do not share or install this pack.")
                 except Exception as e:  # imagery is a bonus: never lose the rest of the pack over it
                     shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
                     report.append(f"Satellite: failed ({type(e).__name__}: {e}); the pack has no sat layer.")
                     log(f"Satellite: failed ({e})")
             manifest_entry = tile_manifest_entry(map_id, map_name, exp.size, a.max_zoom, sat=n_sat > 0)
+            if n_sat:
+                manifest_entry[map_id]["layers"]["sat"].update(private=True, dataset=f"{map_id}.imagery.2d")
             write_json(os.path.join(out, "maps", "atlas", f"tile-manifest-{map_id}.json"), {"maps": manifest_entry}, compact=False)
             pack["files"]["tiles"] = f"maps/atlas/tiles/{map_id}/{{layer}}/{{z}}/{{x}}/{{y}}"
             pack["files"]["tileManifestEntry"] = f"maps/atlas/tile-manifest-{map_id}.json"

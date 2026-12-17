@@ -62,7 +62,7 @@ def check(name, cond):
     print(("ok   " if cond else "FAIL ") + name)
     fails += 0 if cond else 1
 
-res, man, sat, priv, blobs = run({"method": "Top-down in-game screenshots", "shots": 4})
+res, man, sat, priv, blobs = run({"method": "Top-down in-game screenshots", "notGameFiles": True, "distribution": "private", "shots": 4})
 check("screenshots: no sat tiles in repo", sat == [])
 check("screenshots: packed for gateway", res["privateSat"]["tiles"] == 4 and res["privateSat"]["bins"] >= 2)
 check("screenshots: blobs round-trip", blobs == {z: b"JPG" + z.encode() for z in ("0/0/0", "1/0/0", "1/1/1", "2/3/3")})
@@ -74,10 +74,13 @@ res, man, sat, priv, _ = run({"method": "PAA textures from PBO", "paaDerived": T
 check("textures: dropped, nothing packed", sat == [] and priv == [] and res["satSource"] == "textures")
 check("textures: public sat is the stand-in", man["sat"].get("standIn") == "topo" and "privateSat" not in man)
 
+res, man, sat, priv, _ = run({"method": "Top-down in-game screenshots"})
+check("screenshots without private marking: dropped", sat == [] and priv == [])
+
 res, man, sat, priv, _ = run(None)
 check("unknown: dropped", sat == [] and priv == [] and res["satSource"] == "unknown")
 
-res, man, sat, priv, _ = run({"method": "Top-down in-game screenshots"}, with_old_sat=True)
+res, man, sat, priv, _ = run({"method": "Top-down in-game screenshots", "notGameFiles": True, "distribution": "private"}, with_old_sat=True)
 check("replacing old public sat: manifest no longer points at it", man["sat"].get("standIn") == "topo")
 print("all passed" if not fails else f"{fails} FAILED")
 sys.exit(1 if fails else 0)
