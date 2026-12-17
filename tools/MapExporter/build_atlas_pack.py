@@ -1125,6 +1125,8 @@ def main():
     ap.add_argument("--rules", help="atlas-rules.json overriding the classification rules")
     ap.add_argument("--tiles", action="store_true", help="also render topo, road and building raster tiles")
     ap.add_argument("--max-zoom", type=int, default=6, help="highest zoom for --tiles (default 6)")
+    ap.add_argument("--accept-sat-qa", action="store_true",
+                    help="with --sat-from-captures: build even if the shot check (map_capture.py check) finds bad shots")
     ap.add_argument("--sat-from-captures", metavar="FOLDER",
                     help="with --tiles: build the satellite layer from top-down in-game screenshots taken with "
                          "map_capture.py (its captures folder). Without it the pack has no satellite layer.")
@@ -1315,7 +1317,8 @@ def main():
                     cap_dir = os.path.abspath(a.sat_from_captures)
                     n_sat, prov = build_capture_tiles(cap_dir, exp.size, root, a.max_zoom, report,
                                                       max(1, min(95, a.sat_quality)), a.sat_sharpen,
-                                                      ground=Ground(exp.folder, cap_dir))
+                                                      ground=Ground(exp.folder, cap_dir),
+                                                      accept_qa=a.accept_sat_qa)
                     prov.update(private_sat(map_id))
                     pack.setdefault("provenance", {})["satellite"] = prov
                     pack["privateLayers"] = {"sat": private_sat(map_id)}
@@ -1323,6 +1326,8 @@ def main():
                                   "in the public repo; a website install routes it to private storage.")
                 except Exception as e:
                     shutil.rmtree(os.path.join(root, "sat"), ignore_errors=True)
+                    if type(e).__name__ == "CaptureQAFailed":
+                        sys.exit(f"Satellite check failed: {e}")
                     n_sat = 0
                     report.append(f"Satellite: captures could not be used ({type(e).__name__}: {e}); the pack has no sat layer.")
                     log(f"Satellite: failed ({e})")

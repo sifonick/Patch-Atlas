@@ -356,6 +356,19 @@ def install(zip_paths, repo, key, map_name, dry_run=False, private_dir=None, ver
         plan = [p for p in plan if not p[1].startswith(sat_pre)]
         sat_src = sat_source(pack)
         private_sat = None
+        # the exporter's shot check (map_capture.py check): imagery that failed it is never published
+        sat_qa = ((pack.get("provenance") or {}).get("satellite") or {}).get("qa") or {}
+        if sat_members and sat_src == "screenshots":
+            if sat_qa.get("status") == "flagged":
+                log(f"Satellite: held back: the pack's shot check found {sat_qa.get('retake')} bad shot(s) and "
+                    f"{sat_qa.get('missing')} missing. Retake them in the Map Exporter and build the pack again.")
+                sat_src = "failed-check"
+            elif sat_qa.get("status") == "accepted":
+                log(f"Satellite: the shot check found {sat_qa.get('retake')} bad shot(s); the pack was built "
+                    "with them accepted (--accept-sat-qa)")
+            elif sat_qa.get("status") != "passed":
+                log("Satellite: WARNING this pack was built before the shot check existed, so its shots "
+                    "were not checked")
         if sat_members and sat_src == "screenshots" and private_dir and not dry_run:
             import time
             private_sat = pack_private_sat(zf, sat_members, key, private_dir, version or int(time.time()),
@@ -365,6 +378,8 @@ def install(zip_paths, repo, key, map_name, dry_run=False, private_dir=None, ver
         elif sat_members and sat_src == "screenshots":
             log(f"Satellite: {len(sat_members)} screenshot tiles found; no --private-imagery folder, "
                 "so they were left out")
+        elif sat_members and sat_src == "failed-check":
+            pass
         elif sat_members:
             log(f"Satellite: left out {len(sat_members)} tiles: the pack doesn't show they are top-down "
                 f"in-game screenshots (source: {sat_src}), and game-texture imagery may not be used")

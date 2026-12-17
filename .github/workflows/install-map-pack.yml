@@ -135,9 +135,13 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           if [ ! -f "$RUNNER_TEMP/private-sat/imagery.json" ]; then
-            if python3 -c "import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get('satSource')=='screenshots' else 1)" "$RUNNER_TEMP/result.json"; then
+            src=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('satSource') or '')" "$RUNNER_TEMP/result.json")
+            if [ "$src" = "screenshots" ]; then
               echo "::warning::The screenshot satellite tiles were held back: the R2 secrets aren't set up, so they are published nowhere."
               echo held > "$RUNNER_TEMP/private-status"
+            elif [ "$src" = "failed-check" ]; then
+              echo "::warning::The screenshot satellite tiles were held back: the pack's shot check found bad shots. Retake them in the Map Exporter and upload the rebuilt pack."
+              echo failed-check > "$RUNNER_TEMP/private-status"
             fi
             exit 0
           fi

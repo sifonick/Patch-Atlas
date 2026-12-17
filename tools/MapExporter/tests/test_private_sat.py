@@ -96,3 +96,21 @@ def test_website_install_drops_paa_sat(tmp_path):
     assert res["privateSat"] is None and res["satSource"] == "textures"
     assert not os.path.exists(os.path.join(repo, "maps", "atlas", "tiles", "testkey", "sat"))
     assert not os.path.exists(priv)
+
+
+def test_website_install_holds_screenshots_that_failed_the_shot_check(tmp_path):
+    pack, repo, priv = tmp_path / "pack", make_repo(str(tmp_path / "repo")), str(tmp_path / "private")
+    make_pack_dir(str(pack), {**screenshot_prov(), "qa": {"status": "flagged", "retake": 3, "missing": 0}})
+    z = zip_dir(str(pack), str(tmp_path / "p.zip"))
+    res = install_map_pack.install([z], repo, "testkey", "Test", private_dir=priv, version=5)
+    assert res["privateSat"] is None and res["satSource"] == "failed-check"
+    assert not os.path.exists(os.path.join(repo, "maps", "atlas", "tiles", "testkey", "sat"))
+    assert not os.path.exists(os.path.join(priv, "sat-v5-index.json"))
+
+
+def test_website_install_takes_screenshots_that_passed_the_shot_check(tmp_path):
+    pack, repo, priv = tmp_path / "pack", make_repo(str(tmp_path / "repo")), str(tmp_path / "private")
+    make_pack_dir(str(pack), {**screenshot_prov(), "qa": {"status": "passed", "retake": 0, "missing": 0}})
+    z = zip_dir(str(pack), str(tmp_path / "p.zip"))
+    res = install_map_pack.install([z], repo, "testkey", "Test", private_dir=priv, version=5)
+    assert res["privateSat"]["dataset"] == "testkey.imagery.2d" and res["satSource"] == "screenshots"
