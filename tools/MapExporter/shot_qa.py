@@ -28,7 +28,7 @@ import shutil
 import numpy as np
 from PIL import Image
 
-QA_VERSION = "shot_qa 2"
+QA_VERSION = "shot_qa 3"
 BLOCK_M = 32.0          # ground compared in blocks of this size
 MIN_TEXTURE = 1.2       # blocks flatter than this (mean |Laplacian|, both shots) say nothing about sharpness
 BLUR_RATIO = 1.6        # one shot this many times less sharp than the other over the same block = blurry there
@@ -37,6 +37,9 @@ SEAM_STEP = 0.12        # brightness step left along an edge after matching (fra
 BLEND_M = 40.0          # only the ground the map takes from each shot is compared: its cell plus this
                         # band past the edge (the stitch blends over it). Farther out the game draws
                         # buildings in less detail or not at all, which says nothing about the map.
+COARSE_M = 4.0          # ... and compared again at this coarser size, where leaf texture no longer counts
+PARALLAX_M = 8.0        # tall things (tree tops, roofs) lean away from each camera, so neighbours see
+                        # them a few metres apart: a block that matches once shifted this far is fine
 MIN_LAND = 0.2          # shots with less land than this (open sea) skip the frozen/flat checks: calm sea
                         # looks the same from shot to shot
 # a shot is flagged when this share of its compared blocks (and at least MIN_BLOCKS of them) is bad
@@ -63,6 +66,9 @@ def compare_pair(cap, s, t, mpp, land_level=1.0):
     bx0, bz0, bx1, bz1 = t["cell"]
     x0, z0 = max(ax0, bx0) - BLEND_M, max(az0, bz0) - BLEND_M
     x1, z1 = min(ax1, bx1) + BLEND_M, min(az1, bz1) + BLEND_M
+    size = getattr(cap.ground, "size", None)
+    if size:                        # past the map's edge the game draws nothing worth comparing
+        x0, z0, x1, z1 = max(x0, 0.0), max(z0, 0.0), min(x1, size), min(z1, size)
     if x1 <= x0 or z1 <= z0:
         return None
     # where both pictures reach: a coarse look first, then sample only that box at full detail
@@ -101,8 +107,36 @@ def compare_pair(cap, s, t, mpp, land_level=1.0):
     da, db = Ba - ma[..., None, None], Bb - mb[..., None, None]
     ncc = (da * db).mean(axis=(2, 3)) / (np.sqrt((da * da).mean(axis=(2, 3)) * (db * db).mean(axis=(2, 3))) + 1e-6)
     textured = valid & (np.minimum(sa, sb) > MIN_TEXTURE * 0.5) & (np.maximum(sa, sb) > MIN_TEXTURE)
+    # a block that only disagrees because tall things lean differently: match it again, shifted
+    from map_capture import phase_shift
+    lim = PARALLAX_M / mpp
+    for bz, bx in zip(*np.where(textured & (ncc < MISMATCH_NCC))):
+        A, B = Ba[bz, bx], Bb[bz, bx]
+        du, dv, _ = phase_shift(A, B)
+        if math.hypot(du, dv) > lim:
+            continue
+        iu, iv = int(round(du)), int(round(dv))
+        h, w = A.shape
+        a2 = A[max(0, -iv):h - max(0, iv), max(0, -iu):w - max(0, iu)]
+        b2 = B[max(0, iv):h - max(0, -iv), max(0, iu):w - max(0, -iu)]
+        if a2.size < 0.4 * A.size:
+            continue
+        ncc[bz, bx] = max(ncc[bz, bx], _ncc(a2, b2), _ncc(_coarse(a2, COARSE_M / mpp), _coarse(b2, COARSE_M / mpp)))
     return {"box": [bx0_, bz0_, bx1_, bz1_], "valid": valid, "textured": textured, "sharp": (sa, sb),
             "mean": (ma, mb), "ncc": ncc, "nb": (nb_x, nb_z)}
+
+
+def _ncc(a, b):
+    a, b = a - a.mean(), b - b.mean()
+    return float((a * b).mean() / (np.sqrt((a * a).mean() * (b * b).mean()) + 1e-6))
+
+
+def _coarse(a, f):
+    """Block-average a 2-D array by about f pixels (fine leaf texture that sways and leans between shots
+    averages out; buildings, roads and anything covering the picture stay)."""
+    f = max(1, int(round(f)))
+    h, w = (a.shape[0] // f) * f, (a.shape[1] // f) * f
+    return a[:h, :w].reshape(h // f, f, w // f, f).mean(axis=(1, 3))
 
 
 def _neighbours(shots, key):
