@@ -191,6 +191,29 @@ jobs:
             --public-base "https://cdn.jsdelivr.net/gh/$REPO@$SHA/maps/atlas/" --manifest maps/atlas/tile-manifest.json
           echo uploaded > "$RUNNER_TEMP/private-status"
 
+      - name: Wait until the map server serves the new imagery
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          [ -f "$RUNNER_TEMP/private-sat/imagery.json" ] || exit 0
+          bash tools/MapPackInstaller/report_progress.sh MP-08 90 "Checking the map server serves the new satellite imagery."
+          ver=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$RUNNER_TEMP/private-sat/imagery.json")
+          url="https://nasdara.patch-atlas.com/_health/imagery/$KEY"
+          # The gateway reads the registry, the new index and every data file. Up to 10 minutes:
+          # the website is only told the install is done once the new tiles can actually be served.
+          for n in $(seq 1 40); do
+            code=$(curl -s -o "$RUNNER_TEMP/health.json" -w "%{http_code}" --max-time 20 "$url" || echo 000)
+            if [ "$code" = "200" ] && python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if d.get('ready') and d.get('version')==int(sys.argv[2]) else 1)" "$RUNNER_TEMP/health.json" "$ver"; then
+              echo "The map server serves version $ver: $(cat "$RUNNER_TEMP/health.json")"; exit 0
+            fi
+            if [ "$code" = "404" ] && [ "$n" = "1" ] && ! grep -q '"key"' "$RUNNER_TEMP/health.json" 2>/dev/null; then
+              echo "::notice::The map server has no readiness check yet (deploy tools/MapGateway/worker.js); not waiting."; exit 0
+            fi
+            echo "Not ready yet (HTTP $code: $(head -c 200 "$RUNNER_TEMP/health.json" 2>/dev/null)); checking again in 15 s"
+            sleep 15
+          done
+          echo "::warning::The map server still can't serve the new satellite after 10 minutes. The files are uploaded; see the Worker's logs (Workers & Pages > pa-map-session-gateway > Logs) for the error."
+
       - name: Tell the website
         if: always() && env.CALLBACK != ''
         env:

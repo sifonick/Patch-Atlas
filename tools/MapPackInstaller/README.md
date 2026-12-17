@@ -79,6 +79,12 @@ tiles into a few `.bin` files with an index (`--private-imagery DIR`) and
 only while the dataset `<key>.imagery.2d` has Private on (and isn't locked) in the owner
 dashboard's Content compliance tab.
 
+After switching the registry, the install waits (up to 10 minutes) until the gateway's
+`/_health/imagery/<key>` says it can serve the new version (registry, index and every data file
+readable) before telling the website it's done. If it never does, the run ends with a warning
+pointing at the Worker's logs. A gateway without that check (older than
+`tools/MapGateway/worker.js`) is not waited on.
+
 In the public `tile-manifest.json` the map's `sat` layer becomes the relief stand-in, and a
 `privateSat` entry says where the private layer is. A satellite layer taken from the game's
 texture files (PAA), or with no provenance, is left out entirely.
