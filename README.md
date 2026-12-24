@@ -1,7 +1,7 @@
 # Patch Atlas data and tools
 
-Map tiles, object data, model images and helper tools behind the **Patch Atlas** DayZ website
-(formerly DayZ Mod HQ). The website itself is a Bubble app; this repository is where it loads its
+Map tiles, object data, model images and helper tools behind the **Patch Atlas** DayZ website.
+The website itself is a Bubble app; this repository is where it loads its
 map and object files from.
 
 ## How the website uses this repo
